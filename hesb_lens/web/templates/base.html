@@ -1,0 +1,23 @@
+{% import "shell.html" as shell with context %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}HESB Lens{% endblock %}</title>
+<link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/inter-latin-wght-normal.woff2">
+<link rel="stylesheet" href="/static/ui.css?v={{ version }}">
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+<script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body class="work">
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+{{ shell.side(here, state|default(""), True) }}
+<div class="workspace">
+{% set crumb %}{% block crumb %}HESB Lens{% endblock %}{% endset %}{{ shell.top(crumb, q|default("")) }}
+<main id="main" class="canvas">{% block main %}{% endblock %}</main>
+</div>
+</div>
+</body>
+</html>

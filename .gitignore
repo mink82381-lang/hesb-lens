@@ -1,0 +1,15 @@
+.venv/
+data/
+results/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Receipt pictures, test data, reports and old versions stay on the computer
+receipts-*/
+backup-*/
+*.pdf
+*.db
+*.sqlite*
+*.xlsx
+.env

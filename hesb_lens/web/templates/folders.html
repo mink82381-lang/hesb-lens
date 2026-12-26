@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Folders · HESB Lens{% endblock %}{% block crumb %}Folders{% endblock %}
+{% block main %}
+<div class="head"><h1>Folders</h1></div>
+{% if problem %}<p class="note bad" role="alert">{{ problem }}</p>{% endif %}
+<section class="panel begin"><form method="post" action="/folders"><label for="folder-name">New folder</label><input id="folder-name" name="name" maxlength="60" required placeholder="For example: Electricity bills"><button class="button primary">{{ icon("Plus") }} Create folder</button></form>
+<p>Each folder has its own overview, receipts, reports and Excel file. The same AI reads all of them.</p></section>
+{% if folders %}<div class="cards">
+{% for f in folders %}<article class="panel card{{ ' now' if folder == f.id }}"><div class="row"><h2><a class="open" href="/folders/{{ f.id }}/open">{{ icon("Folder") }} {{ f.name }}</a></h2></div>
+<p>{{ f.documents }} receipt{{ "" if f.documents == 1 else "s" }}{% if f.review %}, {{ f.review }} to check{% endif %}{% if f.ready %}, {{ f.ready }} ready to approve{% endif %}</p>
+<p>{% for currency, amount in spent[f.id] %}<b>{{ currency }} {{ amount|money }}</b> approved{{ ", " if not loop.last }}{% else %}Nothing approved yet{% endfor %}</p>
+<div class="next"><details class="delete"><summary>Rename</summary><form method="post" action="/folders/{{ f.id }}/rename"><input name="name" value="{{ f.name }}" maxlength="60" required aria-label="New name for {{ f.name }}"><button class="button second">Save</button></form></details>
+<details class="delete"><summary>Delete</summary><form method="post" action="/folders/{{ f.id }}/delete"><p>Delete this folder? {% if f.documents %}Its {{ f.documents }} receipt{{ " stays" if f.documents == 1 else "s stay" }} in HESB Lens, in no folder.{% else %}It is empty.{% endif %}</p><button class="danger">Delete the folder</button></form></details></div></article>
+{% endfor %}</div>{% endif %}
+{% endblock %}

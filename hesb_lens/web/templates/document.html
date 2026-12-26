@@ -1,0 +1,95 @@
+{% extends "base.html" %}{% import "parts.html" as parts with context %}
+{% block title %}{{ doc.fields.seller.value if doc.fields.seller else doc.name }} · HESB Lens{% endblock %}{% block crumb %}Receipts{% endblock %}
+{% macro chip(status) %}<span class="chip {{ status|lower|replace(' ', '-') }}">{{ status }}</span>{% endmacro %}
+{% macro shown(x, stop) %}{{ "Small doubt" if x.status == "Needs review" and not stop else x.status }}{% endmacro %}
+{% macro group_menu(chosen) %}<select name="item_group" aria-label="Group"><option value="">No group</option>{% for g in groups %}<option {{ "selected" if g == chosen }}>{{ g }}</option>{% endfor %}{% if chosen and chosen not in groups %}<option selected>{{ chosen }}</option>{% endif %}</select>{% endmacro %}
+{% block main %}
+<div class="head"><div><h1>{{ doc.shop or (doc.fields.seller.value if doc.fields.seller) or doc.name }}</h1>{% if doc.shop and doc.fields.seller and doc.fields.seller.value %}<p class="company">Issued by {{ doc.fields.seller.value }}</p>{% endif %}
+<p class="sub">{{ parts.state(doc.state) }} {{ doc.name }}{% if doc.seconds %} · read in {{ "%.1f"|format(doc.seconds) }} s{% endif %}</p></div>
+<div class="next">
+{% if folders %}<form method="post" action="/documents/move" class="refile"><input type="hidden" name="doc" value="{{ doc.id }}"><input type="hidden" name="back" value="document">{{ icon("Folder") }}{{ shell.folder_menu(doc.folder_id) }}<button class="plain">Move</button></form>{% endif %}
+{% if doc.state not in ("queued", "reading") %}
+<form method="post" action="/documents/{{ doc.id }}/read-again"><button class="plain" title="Replaces the answers below">{{ icon("RefreshCw") }} Read again</button></form>
+{% endif %}
+{% if doc.state != "reading" %}<details class="delete"><summary>{{ icon("Trash2") }} Delete</summary><form method="post" action="/documents/{{ doc.id }}/delete"><p>Delete this receipt and its answers for good?</p><button class="danger">Delete it</button></form></details>{% endif %}
+</div></div>
+
+{% if doc.state in ("queued", "reading") %}
+<p class="panel empty" id="waiting" data-id="{{ doc.id }}">{{ "Reading now. This page updates by itself." if doc.state == "reading" else "Waiting to be read. This page updates by itself." }}</p>
+<div class="panel early" id="early" role="status" hidden><div><small>First view, still checking</small><ul></ul></div><img alt="Your receipt" hidden></div>
+{% elif doc.state == "failed" %}
+<p class="note bad">{{ doc.error }}</p>
+{% else %}
+{% for d in doc.same %}<p class="note">Possible duplicate: <a href="/documents/{{ d.id }}">{{ d.name }}</a> has the same {{ d.why }}.</p>{% endfor %}
+{% for w in warnings %}<form class="note odd" method="post" action="/checks/{{ doc.id }}/fine"><span>{{ icon("TriangleAlert") }} {{ w.text }}{% if w.other %} <a href="/documents/{{ w.other }}">Open receipt {{ w.other }}</a>{% endif %}</span><input type="hidden" name="warning" value="{{ w.key }}"><input type="hidden" name="back" value="document"><button class="plain">This is fine</button></form>{% endfor %}
+{% for n in doc.notes %}<p class="note">{{ n }}</p>{% endfor %}
+{% if doc.again and doc.state == "review" and not without_ai %}<p class="note" id="second" data-id="{{ doc.id }}" role="status">These are the first answers. The AI will look at the doubtful ones once more, and this page then updates by itself. If you start to correct something, your answers stay.</p>{% endif %}
+<section class="panel summary" aria-label="Summary"><h2>Summary</h2><p>{{ summary }}</p>
+{% if item_groups|rejectattr(0, "equalto", "No group")|list %}<ul class="parts">{% for name, count, amount in item_groups %}<li><b>{{ name }}</b> {{ doc.currency }} {{ amount|money }}</li>{% endfor %}</ul>{% endif %}
+{% if doc.explained == 0 and not without_ai %}<p class="small" id="explaining" data-id="{{ doc.id }}">The AI is adding English names and groups.</p>
+{% elif doc.explained == -1 %}<form method="post" action="/documents/{{ doc.id }}/explain" class="small">Some items have no English name or group. <button class="plain">Try again</button></form>{% endif %}
+<p class="small">English names, groups and the first category are AI suggestions. Amounts come from the answers below. <a href="/report?doc={{ doc.id }}">Print this receipt</a></p></section>
+<div class="desk">
+<section class="panel paper" aria-label="Document picture">
+  <div class="tools"><button type="button" class="plain" id="zoom" aria-pressed="false">Zoom in</button><span id="hint">Click an answer to see where it is printed.</span></div>
+  <div class="pages" id="pages">
+  {% for w, h in sizes %}{% set n = loop.index0 %}
+  <svg viewBox="0 0 {{ w }} {{ h }}" role="img" aria-label="Page {{ n + 1 }}" data-page="{{ n }}">
+    <image href="/documents/{{ doc.id }}/page/{{ n }}.jpg?t={{ doc.read_at }}" width="{{ w }}" height="{{ h }}"/>
+    {% for line in lines %}{% if line.page == n %}<rect data-line="{{ loop.index0 }}" x="{{ line.box[0] - 6 }}" y="{{ line.box[1] - 4 }}" width="{{ line.box[2] - line.box[0] + 12 }}" height="{{ line.box[3] - line.box[1] + 8 }}" rx="4"/>{% endif %}{% endfor %}
+  </svg>
+  {% endfor %}
+  </div>
+</section>
+<form method="post" id="answers" class="panel answers" autocomplete="off">
+  <input type="hidden" name="read_at" value="{{ doc.read_at or '' }}">
+  <div class="onebyone" id="start-check" hidden><button type="button" class="button second">{{ icon("Eye") }} <span></span></button></div>
+  <div class="stepper" id="stepper" hidden><p role="status"></p><h2></h2></div>
+  {% for name, f in fields.items() %}
+  {% if name == "account_number" %}<h2>Bill details</h2>{% endif %}{% set status = shown(f, name in doc.stops[0]) %}
+  <div class="field {{ status|lower|replace(' ', '-') }}" data-lines="{{ f.lines|join(',') }}">
+    <label for="f-{{ name }}">{{ labels[name] }}</label>
+    {% if name == "address" %}<textarea id="f-{{ name }}" name="{{ name }}" rows="4" aria-describedby="r-{{ name }}">{{ f.value }}</textarea>
+    {% else %}<input id="f-{{ name }}" name="{{ name }}" value="{{ f.value|day if name in ('date', 'period_start', 'period_end', 'due_date') else f.value }}" {% if name in money_fields %}inputmode="decimal" class="amount"{% endif %} aria-describedby="r-{{ name }}">{% endif %}
+    {{ chip(status) }}
+    <p class="reason" id="r-{{ name }}">{{ f.reason }}</p>
+  </div>
+  {% endfor %}
+  <label class="shop">Shop name on the sign <input name="shop" value="{{ doc.shop }}" maxlength="100" placeholder="Only when it differs from the seller" aria-describedby="shop-help">{% if doc.shop_by == "page" %}<small id="shop-help">Taken from the printed text near the top.</small>{% endif %}</label>
+  <div class="trio">
+    <label>Type <select name="doc_type">{% for k, v in type_names.items() %}<option value="{{ k }}" {{ "selected" if k == doc.doc_type }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Currency <input name="currency" value="{{ doc.currency }}" maxlength="3" size="4"></label>
+    <label>Category <input name="category" value="{{ doc.category }}" list="categories" maxlength="60"></label>
+    <datalist id="categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+  </div>
+  <h2>Items</h2>
+  <div class="scroll"><table class="items" id="items"><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Remove</span></th></tr></thead><tbody>
+  {% for i in doc["items"] %}{% set status = shown(i, loop.index0 in doc.stops[1]) %}
+  <tr class="{{ status|lower|replace(' ', '-') }}" data-lines="{{ i.lines|join(',') }}">
+    <td><input type="hidden" name="item_id" value="{{ i.id }}"><input name="item_description" value="{{ i.description }}" aria-label="Item name as printed">
+    <div class="english"><input name="item_english" value="{{ i.english }}" placeholder="{{ 'Same in English' if i.grp else 'English name' }}" aria-label="Item name in English">{{ group_menu(i.grp) }}</div></td>
+    <td><input name="item_quantity" value="{{ i.quantity }}" class="amount" size="4" aria-label="Quantity"></td>
+    <td><input name="item_unit_price" value="{{ i.unit_price }}" class="amount" size="7" aria-label="Unit price"></td>
+    <td><input name="item_amount" value="{{ i.amount }}" class="amount" size="7" aria-label="Amount"></td>
+    <td title="{{ i.reason }}">{{ chip(status) }}</td>
+    <td><button type="button" class="plain remove" aria-label="Remove {{ i.description }}">×</button></td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+  <template id="new-item"><tr><td><input type="hidden" name="item_id" value=""><input name="item_description" aria-label="Item name as printed"><div class="english"><input name="item_english" placeholder="English name" aria-label="Item name in English">{{ group_menu("") }}</div></td><td><input name="item_quantity" class="amount" size="4" aria-label="Quantity"></td><td><input name="item_unit_price" class="amount" size="7" aria-label="Unit price"></td><td><input name="item_amount" class="amount" size="7" aria-label="Amount"></td><td></td><td><button type="button" class="plain remove" aria-label="Remove item">×</button></td></tr></template>
+  <div class="stepnext" id="step-next" hidden><button type="button" class="button primary" data-go="1">This is right</button><button type="button" class="button second" data-go="-1">Back</button><button type="button" class="plain" data-go="0">Show all answers</button></div>
+  <button type="button" class="plain" id="add-item">Add an item</button>
+  <p class="note" id="unchecked" role="alert" hidden></p>
+  <div class="save">
+    <button class="button primary" name="action" value="approve" title="Ctrl + Enter">{{ "Approve and next" if next_id else "Approve" }}</button>
+    <button name="action" value="save" class="button second">Save</button>
+  </div>
+</form>
+</div>
+<section class="panel ask"><h2>Ask about this receipt</h2>
+<form id="ask" action="/documents/{{ doc.id }}/ask" method="post"><input name="question" maxlength="300" placeholder="For example: who was the cashier?" aria-label="Your question" required><button class="button second">Ask</button></form>
+<p id="reply" role="status"></p></section>
+{% if doc.corrections %}<details class="panel history"><summary>Your corrections ({{ doc.corrections|length }})</summary><ul>
+{% for x in doc.corrections %}<li><b>{{ x.what }}</b>: {{ x.before or "empty" }} changed to {{ x.after or "empty" }} <time>{{ x.at|replace("T", " ") }}</time></li>{% endfor %}</ul></details>{% endif %}
+{% endif %}
+{% endblock %}

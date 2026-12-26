@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ "Document" if single else "Financial documents" }} report{% endblock %}{% block crumb %}Report{% endblock %}
+{% block main %}
+<div class="next noprint"><button type="button" class="button primary" id="print">{{ icon("Printer") }} Print or save as PDF</button><a class="button second" href="{{ "/documents/" ~ docs[0].id if single and docs else "/reports?start=" ~ start ~ "&end=" ~ end }}">Back</a></div>
+<article class="report">
+<header><div>{% if organisation %}<p class="org">{{ organisation }}</p>{% endif %}<h1>{{ "Document" if single else "Financial documents" }} report</h1>{% if folders and not single %}<p>Folder: {{ folder_name }}</p>{% endif %}</div>
+<p>{% if not single %}{% if start or end %}{{ start|day if start else "The beginning" }} to {{ end|day if end else today|day }}{% else %}All dates{% endif %}<br>{% endif %}Made on {{ today|day }}</p></header>
+{% if unapproved %}<p class="note">{% if single %}This document is not approved yet.{% else %}{{ unapproved }} of these documents are not approved yet.{% endif %}</p>{% endif %}
+{% if undated %}<p class="note">{{ undated }} document{{ "" if undated == 1 else "s" }} without a clear date {{ "is" if undated == 1 else "are" }} left out.</p>{% endif %}
+{% if not docs %}<p>No documents.</p>{% else %}
+{% if not single %}
+<p class="lead">{{ total }} document{{ "" if total == 1 else "s" }}{% for (name, currency), (count, amount) in grand.items() %}{{ ", " if loop.first else " and " }}<b>{{ currency }} {{ amount|money }}</b>{% endfor %} in total.</p>
+<div class="groups">{% for title, unit, rows in groups if rows and title != "Seller" %}
+<section><h2>By {{ title|lower }}</h2><table class="list"><thead><tr><th>{{ title }}</th><th class="num">{{ unit }}</th><th class="num">Total</th></tr></thead><tbody>
+{% for (name, currency), (count, amount) in rows %}<tr><td>{{ name }}</td><td class="num">{{ count or "" }}</td><td class="num">{{ currency }} {{ amount|money }}</td></tr>{% endfor %}</tbody></table></section>{% endfor %}</div>
+<h2>Documents</h2>
+<table class="list"><thead><tr><th class="num">No.</th><th>Date</th><th>Seller</th><th>Document number</th><th>Category</th><th class="num">Total</th></tr></thead><tbody>
+{% for d in docs %}<tr><td class="num">{{ loop.index }}</td><td>{{ d.fields.date.value|day if d.fields.date }}</td><td>{{ d.fields.seller.value if d.fields.seller }}{% if d.shop %} ({{ d.shop }}){% endif %}</td><td>{{ d.fields.number.value if d.fields.number }}</td><td>{{ d.category }}</td><td class="num">{% if d.fields.total and d.fields.total.value %}{{ d.currency }} {{ d.fields.total.value|money }}{% else %}Not known{% endif %}</td></tr>{% endfor %}</tbody></table>
+<h2>What was bought</h2>
+{% endif %}
+{% for d in docs %}
+<section class="entry"><h3>{% if not single %}{{ loop.index }}. {% endif %}{{ (d.fields.seller.value if d.fields.seller) or d.name }}{% if d.shop %} ({{ d.shop }}){% endif %}</h3>
+<p>{{ summary(d) }}</p>
+{% if d["items"] %}<table class="list"><thead><tr><th>Item as printed</th><th>In English</th><th>Group</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>
+{% for i in d["items"] %}<tr><td>{{ i.description }}</td><td>{{ i.english or (i.description if i.grp) }}</td><td>{{ i.grp }}</td><td class="num">{{ i.quantity }}</td><td class="num">{{ i.amount|money if i.amount else "Missing" }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+{% endfor %}
+<p class="small">Item names in English and item groups are suggested by a local AI. Item amounts can differ from the total because of discounts, tax and rounding.</p>
+<div class="sign"><p>Prepared by</p><p>Checked by</p></div>
+{% endif %}
+</article>
+{% endblock %}

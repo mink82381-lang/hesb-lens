@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% import "parts.html" as parts with context %}
+{% block title %}Receipts · HESB Lens{% endblock %}{% block crumb %}Receipts{% endblock %}
+{% block main %}
+<div class="head"><h1>{{ folder_name if folder is not none else "Receipts" }}</h1><a class="button primary" href="/upload">{{ icon("Plus") }} Add receipts</a></div>
+{% if q %}<p class="lead">{{ total }} result{{ "" if total == 1 else "s" }} for “{{ q }}”. <a href="/documents{% if state %}?state={{ state }}{% endif %}">Clear the search</a></p>{% endif %}
+<nav class="tabs" aria-label="Filter">
+  <a href="/documents{% if q %}?q={{ q|urlencode }}{% endif %}" {% if not state %}aria-current="page"{% endif %}>All <span>{{ counts.values()|sum }}</span></a>
+  {% for s in ("review", "ready", "approved", "queued", "failed") if counts[s] or s == state or s in ("review", "ready", "approved") %}
+  <a href="/documents?state={{ s }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" {% if s == state %}aria-current="page"{% endif %}>{{ state_names[s] }} <span>{{ counts[s] }}</span></a>
+  {% endfor %}
+</nav>
+{% if state == "ready" and counts.ready %}
+<form method="post" action="/documents/approve-ready" class="note"><span>{{ icon("ShieldCheck") }} In these receipts{% if folder is not none %} in “{{ folder_name }}”{% endif %} the shop, date, total and items are clear. A small doubt about something else keeps its mark.</span>
+<button class="button primary">Approve all {{ counts.ready }}</button></form>
+{% endif %}
+{% if rows %}{% if folders %}<form method="post" action="/documents/move"><input type="hidden" name="back" value="{{ state }}">{{ parts.table(rows, True) }}
+<div class="moving" id="moving" hidden><span>Put the ticked receipts into</span>{{ shell.folder_menu(none) }}<button class="button second">Move</button></div></form>{% else %}{{ parts.table(rows) }}{% endif %}
+{% if last > 1 %}<p class="pager">
+  {% if p > 1 %}<a href="?state={{ state }}&amp;q={{ q|urlencode }}&amp;p={{ p - 1 }}">Previous</a>{% endif %}
+  Page {{ p }} of {{ last }}
+  {% if p < last %}<a href="?state={{ state }}&amp;q={{ q|urlencode }}&amp;p={{ p + 1 }}">Next</a>{% endif %}</p>{% endif %}
+{% else %}<p class="empty">{% if q %}Nothing matches “{{ q }}”.{% else %}No receipts here.{% endif %} <a href="/upload">Add receipts</a></p>{% endif %}
+{% endblock %}

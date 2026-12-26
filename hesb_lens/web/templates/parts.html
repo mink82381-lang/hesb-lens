@@ -1,0 +1,19 @@
+{% macro state(name) %}<span class="tag {{ name }}">{{ state_names[name] }}</span>{% endmacro %}
+{% macro table(rows, pick=False) %}
+<div class="panel scroll"><table class="list">
+<thead><tr>{% if pick %}<th class="pick"><input type="checkbox" id="pick-all" aria-label="Tick all"></th>{% endif %}<th>Shop</th><th>Date</th><th>State</th><th>To check</th>{% if folders and folder is none %}<th>Folder</th>{% endif %}<th>File</th><th class="num">Total</th></tr></thead>
+<tbody>
+{% for d in rows %}
+<tr>
+  {% if pick %}<td class="pick"><input type="checkbox" name="doc" value="{{ d.id }}" aria-label="Tick {{ d.shop or d.seller or d.name }}"></td>{% endif %}
+  <td><a class="open" href="/documents/{{ d.id }}">{{ d.seller or "Not read yet" if d.state in ("queued", "reading") else d.shop or d.seller or "No shop name" }}</a>{% if d.shop and d.seller %}<small class="company">{{ d.seller }}</small>{% endif %}</td>
+  <td>{{ d.date|day }}</td>
+  <td>{{ state(d.state) }}</td>
+  <td>{% if d.state == "review" %}{{ d.doubtful }} answer{{ "" if d.doubtful == 1 else "s" }}{% elif d.state == "failed" %}{{ d.error }}{% endif %}</td>
+  {% if folders and folder is none %}<td>{{ d.folder }}</td>{% endif %}
+  <td class="file" title="{{ d.name }}">{{ d.name }}</td>
+  <td class="num">{% if d.total %}{{ d.currency }} {{ d.total|money }}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{% endmacro %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% import "trial-parts.html" as t with context %}
+{% block title %}Live test · HESB Lens{% endblock %}{% block crumb %}Live test{% endblock %}
+{% block main %}
+{% if not now %}
+<div class="head"><h1>Live test</h1></div>
+<section class="panel begin"><h2>Let other people test the system</h2>
+<ol class="how"><li><b>Add</b> receipts that the system has never seen, from a phone or as files.</li><li><b>Compare</b> each answer with the paper and choose Right or Wrong. An answer that is not on the paper is wrong.</li><li><b>See</b> the score change after every answer.</li></ol>
+<p>The answers are fixed as soon as a receipt is read. Correcting or reading a receipt again does not change the score.</p>
+<form method="post" action="/live-test"><label for="trial-name">Name of this test</label><input id="trial-name" name="name" maxlength="80" placeholder="For example: Examiners, 23 January"><button class="button primary">Start the test</button></form></section>
+{% if past %}<h2>Finished tests</h2>
+<div class="panel scroll"><table class="list"><thead><tr><th>Test</th><th>Date</th><th class="num">Receipts</th><th class="num">Right</th><th class="num">Wrong, no warning</th></tr></thead><tbody>
+{% for x in past %}<tr><td><a class="open" href="/live-test/{{ x.id }}">{{ x.name }}</a></td><td>{{ x.started_at[:10]|day }}</td><td class="num">{{ x.score.receipts }}</td><td class="num">{% if x.score.judged %}{{ x.score.right }} of {{ x.score.judged }}{% else %}Not judged{% endif %}</td><td class="num">{{ x.score.silent }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% else %}
+<div class="head"><h1>{{ now.name }}</h1><details class="delete"><summary>Finish the test</summary><form method="post" action="/live-test/{{ now.id }}/finish"><p>Finish now? The judgements cannot be changed after that.</p><button class="button primary">Finish</button></form></details></div>
+<p class="note bad" id="trial-problem" role="alert" hidden>This judgement was not saved. Check that HESB Lens is still running, then try again.</p>
+<div id="trial-score">{{ t.score(now.score) }}</div>
+<div class="adding">{{ shell.adder() }}{{ shell.phone() }}</div>
+<div id="trial">
+{% for r in now.receipts %}
+<article class="panel tried"{% if r.document_id %} id="r{{ r.id }}"{% endif %}>
+{% if r.document_id and r.state not in ("queued", "reading", "failed") %}<a class="shot" href="/documents/{{ r.document_id }}/page/0.jpg" target="_blank" title="Open the picture"><img src="/documents/{{ r.document_id }}/page/0.jpg" alt="Receipt {{ loop.revindex }}"></a>{% endif %}
+<div><div class="row"><b>Receipt {{ loop.revindex }}</b><small>{% if r.seconds %}read in {{ "%.1f"|format(r.seconds) }} s{% endif %}{% if r.document_id %} <a href="/documents/{{ r.document_id }}">See all answers</a>{% endif %}</small></div>
+{% if not r.document_id %}<p class="quiet">The picture and its answers were deleted. The judgements still count.</p>
+{% elif r.state == "failed" and not r.answers %}<p class="quiet">{{ r.error }}</p>
+{% elif not r.answers %}<p class="quiet">{{ "Checking the doubtful answers once more." if r.state == "review" else "Reading now." if r.state == "reading" else "Waiting to be read." }}</p>
+{% else %}{% for k, a in r.answers.items() %}
+<div class="verdict {{ a.verdict }}"><span>{{ labels[k] }}</span><p>{{ t.shown(k, a, r.currency) }}</p>{{ t.chip(a.status) }}
+<div role="group" aria-label="{{ labels[k] }} of receipt {{ loop.revindex }}">{% for v, word in (("right", "Right"), ("wrong", "Wrong"), ("skip", "Cannot tell" if a.value else "Not printed")) if a.value or v != "right" %}<button type="button" data-receipt="{{ r.id }}" data-field="{{ k }}" data-verdict="{{ v }}" aria-pressed="{{ 'true' if a.verdict == v else 'false' }}">{{ word }}</button>{% endfor %}</div></div>
+{% endfor %}{% endif %}</div>
+</article>
+{% else %}<p class="empty">No receipts yet. Add the first one above.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

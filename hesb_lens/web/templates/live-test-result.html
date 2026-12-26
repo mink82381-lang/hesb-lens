@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% import "trial-parts.html" as t with context %}
+{% block title %}{{ trial.name }} · HESB Lens{% endblock %}{% block crumb %}Live test{% endblock %}
+{% block main %}
+{% set s = trial.score %}
+<div class="head"><div><h1>{{ trial.name }}</h1><p class="sub">{{ trial.started_at[:10]|day }}, {{ trial.started_at[11:16] }} to {{ trial.ended_at[11:16] }}, version {{ trial.version }}</p></div>
+<div class="next"><button type="button" class="button second" id="print">{{ icon("Printer") }} Print</button><a class="button primary" href="/live-test">Back to live tests</a></div></div>
+{{ t.score(s) }}
+{% if s.waiting %}<p class="note">{{ s.waiting }} answer{{ " was" if s.waiting == 1 else "s were" }} not judged and {{ "does" if s.waiting == 1 else "do" }} not count.</p>{% endif %}
+<div class="panel scroll"><table class="list"><thead><tr><th>Answer</th><th class="num">Right</th><th class="num">Judged</th></tr></thead><tbody>
+{% for k in trial_fields %}<tr><td>{{ labels[k] }}</td><td class="num">{{ s.fields[k][0] }}</td><td class="num">{{ s.fields[k][1] }}</td></tr>{% endfor %}</tbody></table></div>
+<h2>Every receipt</h2>
+<div class="panel scroll"><table class="list"><thead><tr><th>Receipt</th>{% for k in trial_fields %}<th>{{ labels[k] }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in trial.receipts|reverse %}<tr><td>{{ loop.index }}</td>{% for k in trial_fields %}{% set a = r.answers[k] %}<td>{% if a %}{% if r.document_id %}{{ t.shown(k, a, r.currency) }}{% else %}<i>Deleted</i>{% endif %}<br><small class="was {{ a.verdict }}">{{ {"right": "Right", "wrong": "Wrong", "skip": "Cannot tell" if a.value else "Not printed", "": "Not judged"}[a.verdict] }}{% if a.verdict == "wrong" %}, {{ "no warning" if a.status == "Verified" else "with a warning" }}{% endif %}</small>{% else %}Not read{% endif %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

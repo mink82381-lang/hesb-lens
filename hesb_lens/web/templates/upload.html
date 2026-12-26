@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% import "parts.html" as parts with context %}
+{% block title %}Add receipts · HESB Lens{% endblock %}{% block crumb %}Add receipts{% endblock %}
+{% block main %}
+<div class="head"><h1>Add receipts</h1></div>
+{{ shell.adder() }}
+{{ shell.phone() }}
+{% if counts.values()|sum %}
+<div class="next">
+  {% if counts.review %}<a class="button primary" href="/documents?state=review">Check {{ counts.review }} receipt{{ "" if counts.review == 1 else "s" }} {{ icon("ArrowRight") }}</a>{% endif %}
+  {% if counts.ready %}<a class="button {{ 'second' if counts.review else 'primary' }}" href="/documents?state=ready">Approve {{ counts.ready }} ready receipt{{ "" if counts.ready == 1 else "s" }}</a>{% endif %}
+</div>
+<h2>Latest</h2>
+{{ parts.table(recent) }}
+{% else %}
+<ol class="how">
+  <li><b>Add</b> photos, PDFs or a ZIP of receipts, invoices or bills.</li>
+  <li><b>Check</b> only the answers marked “Needs review”. The page shows where each answer was printed.</li>
+  <li><b>Report</b> every approved receipt as a printed report or an Excel file.</li>
+</ol>
+{% endif %}
+{% endblock %}

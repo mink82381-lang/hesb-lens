@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Overview · HESB Lens{% endblock %}{% block crumb %}Overview{% endblock %}
+{% block main %}
+<div class="head"><h1>{{ folder_name if folder is not none else "Overview" }}</h1><a class="button primary" href="/upload">{{ icon("Plus") }} Add receipts</a></div>
+<div class="view">{{ shell.dashboard(d) }}</div>
+{% endblock %}

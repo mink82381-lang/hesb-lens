@@ -1,0 +1,15 @@
+<section class="panel answered{{ "" if a.ok else " unsure" }}">
+<p class="asked">{{ question }}</p>
+<h2>{{ a.text }}</h2>
+{% if note %}<p class="quiet">{{ note }}</p>{% endif %}
+{% if a.unclear %}<p><button type="button" class="button second" data-ignore="{{ (ignored ~ " " ~ a.unclear)|trim }}">Answer without “{{ a.unclear }}”</button></p>{% endif %}
+{% if ignored %}<p class="quiet">Left out of the question, as you chose: {{ ignored }}</p>{% endif %}
+{% if a.ok %}<ul class="parts" aria-label="How the question was understood">{% for x in a.understood %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+{% if a.link %}<p><a href="{{ a.link }}">Open them</a></p>{% endif %}
+{% if a.bars %}<ol class="bars">{% for b in a.bars %}<li><span>{{ b.name }}</span><meter min="0" max="100" value="{{ b.percent }}">{{ b.text }}</meter><b>{{ b.text }}</b></li>{% endfor %}</ol>{% endif %}
+{% for n in a.notes or [] %}<p class="small">{{ n }}</p>{% endfor %}
+</section>
+{% if a.rows %}<h2>Receipts behind this answer</h2>
+<div class="panel scroll"><table class="list"><thead><tr><th>Shop</th>{% if a.rows|selectattr("what")|list %}<th>Item</th>{% endif %}<th>Date</th><th class="num">Amount</th></tr></thead><tbody>
+{% set items = a.rows|selectattr("what")|list|length > 0 %}{% for r in a.rows %}<tr><td><a class="open" href="/documents/{{ r.doc }}">{{ r.shop }}</a></td>{% if items %}<td>{{ r.what }}</td>{% endif %}<td>{{ r.date|day if r.date else "No date" }}</td><td class="num">{{ r.amount }}</td></tr>{% endfor %}
+</tbody></table></div>{% if a.more %}<p class="small">And {{ a.more }} more.</p>{% endif %}{% endif %}

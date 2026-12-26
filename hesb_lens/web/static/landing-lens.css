@@ -1,0 +1,29 @@
+/* What HESB Lens adds to the front page of the design. */
+.landing .actions .plainlink:hover,footer a:not(.brand):hover{color:var(--violet)}
+#adder{display:block;min-height:0;padding:clamp(14px,3vw,34px);font-size:1rem}
+#adder .drop{margin:0}
+#benefits>div>div{min-width:0}
+.badge svg{fill:none;stroke:#6548e8}
+.float.done svg{background:#efecff;color:var(--violet);padding:9px;border-radius:50%;width:39px;height:39px}
+.ringchart.small{width:46px;height:46px}
+.projectList .line>b{font-weight:600;min-width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+.art .task b{margin-left:auto}
+.art .task span:nth-child(2){margin-right:8px}
+.marked{overflow:hidden}
+.marked>div{position:relative}
+.marked img{display:block;width:100%;height:auto}
+.marked i{position:absolute;left:6.8%;top:74.4%;width:89%;height:5%;background:#ffe169;mix-blend-mode:multiply;border-radius:3px;transform:rotate(-1.9deg)}
+.art>.panel.marked{padding:0;height:190px;border:1px solid #e8e9f1}
+.art>.panel.marked>div{margin-top:-64%}
+.stepMock .marked{height:150px;border-radius:10px;border:1px solid var(--line);margin-top:14px}
+.stepMock .marked>div{margin-top:-72%}
+.mockdrop{display:grid;place-items:center;height:92px;margin-top:16px;border:2px dashed #b9acf5;border-radius:14px;color:var(--violet);font-size:1.5rem;background:#f8f7ff}
+.stepMock .task>span:first-child{width:9px;height:9px;border-radius:3px;background:#7558ed}
+.stepMock .task:nth-child(2)>span:first-child{background:#4594ed}.stepMock .task:nth-child(3)>span:first-child{background:#16af8b}
+.stepMock .task b{margin-left:auto}
+.seal{display:grid;place-items:center;font-size:3rem;color:var(--violet);background:#efecff;border-radius:50%;aspect-ratio:1;width:64%;margin:auto}
+.closeout .button{width:max-content}
+.legal .ai{margin:0;text-align:right}
+#heroApp .search input{pointer-events:auto}
+@media(max-width:960px){#heroApp .lower{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){.landing .actions .plainlink{display:none}.buttons .button{height:48px}.art>.panel.marked{height:210px}.legal .ai{text-align:left}}

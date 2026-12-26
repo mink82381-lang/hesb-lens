@@ -1,0 +1,12 @@
+{# The score of a live test. The open test and the finished one show the same numbers. #}
+{% macro score(s) %}
+<div class="metrics">
+<div class="panel metric c3"><div>{{ icon("CircleCheck") }}Right</div><b>{% if s.percent is not none %}{{ s.percent }}%{% else %}None yet{% endif %}</b><small>{% if s.judged %}{{ s.right }} of {{ s.judged }} judged answers{% else %}Judge an answer to see the score{% endif %}</small></div>
+<div class="panel metric {{ 'c4' if s.silent else 'c3' }}"><div>{{ icon("TriangleAlert") }}Wrong, no warning</div><b>{{ s.silent }}</b><small>Marked “Verified” but wrong</small></div>
+<div class="panel metric c2"><div>{{ icon("Eye") }}Wrong, with a warning</div><b>{{ s.warned }}</b><small>The system asked for a check</small></div>
+<div class="panel metric c1"><div>{{ icon("Clock") }}Time for one receipt</div><b>{% if s.seconds %}{{ s.seconds }} s{% else %}None yet{% endif %}</b><small>Middle time of {{ s.receipts }} receipt{{ "" if s.receipts == 1 else "s" }}</small></div>
+</div>
+{% if s.judged %}<p class="quiet">With this many answers, the true score is most likely between {{ s.range[0] }}% and {{ s.range[1] }}%.{% if s.judged < 40 %} More receipts make this range smaller.{% endif %}</p>{% endif %}
+{% endmacro %}
+{% macro shown(field, a, currency="") %}{% if not a.value %}<i>Nothing found</i>{% elif field == "date" %}{{ a.value|day }}{% elif field == "total" %}{{ currency }} {{ a.value|money }}{% else %}{{ a.value }}{% endif %}{% endmacro %}
+{% macro chip(status) %}<span class="chip {{ status|lower|replace(' ', '-') }}">{{ status }}</span>{% endmacro %}
