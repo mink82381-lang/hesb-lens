@@ -73,7 +73,7 @@ async function poll() {
   const watched = $("second") || $("explaining");
   let s;
   try { s = await (await fetch("/status" + (watched ? `?doc=${watched.dataset.id}` : ""))).json(); }
-  catch { $("ai").textContent = "HESB Lens has stopped. Open START.cmd again."; $("ai").className = "ai off"; return void (timer = setTimeout(poll, 5000)); }
+  catch { $("ai").textContent = "HESB Lens has stopped. Close it and open it again."; $("ai").className = "ai off"; return void (timer = setTimeout(poll, 5000)); }
   const waiting = s.counts.queued + s.counts.reading;
   dispatchEvent(new CustomEvent("lens-status", { detail: waiting }));
   $("ai").className = "ai" + (s.without_ai || s.ai.ready ? "" : " off");
@@ -228,16 +228,18 @@ if (form) {
     row.classList.add("active");
     show(row.dataset.lines ? row.dataset.lines.split(",") : []);
   });
+  const title = document.title;
+  const changed = () => { edited = true; document.title = `• ${title}`; };  // the window asks before it closes a page with this mark
   form.addEventListener("input", (e) => {
     if (!edited && $("second")) { post(`/documents/${$("second").dataset.id}/hold`, new FormData()); $("second").hidden = true; }
-    edited = true;
+    changed();
     const chip = e.target.closest(".field, tr")?.querySelector(".chip");
     if (chip) { chip.className = "chip changed"; chip.textContent = "Changed"; }
   });
   form.addEventListener("click", (e) => {
     if (e.target.closest(".remove")) {
       if (!edited && $("second")) { post(`/documents/${$("second").dataset.id}/hold`, new FormData()); $("second").hidden = true; }
-      e.target.closest("tr").remove(); edited = true; }
+      e.target.closest("tr").remove(); changed(); }
   });
   $("add-item").onclick = () => {
     $("items").tBodies[0].append($("new-item").content.cloneNode(true));
@@ -269,7 +271,7 @@ if (form) {
       $("unchecked").scrollIntoView({ block: "center" });
       return;
     }
-    edited = false;
+    edited = false; document.title = title;
   });
   /* Check one by one: only the doubtful answer is shown, beside its place on the picture. Nothing is approved by this. */
   const doubtful = () => [...form.querySelectorAll(".field.needs-review, #items tbody tr.needs-review")];

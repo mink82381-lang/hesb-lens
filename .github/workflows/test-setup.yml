@@ -29,6 +29,21 @@ jobs:
           $h = "$env:USERPROFILE\HESB-Lens"
           Get-ChildItem $h | Format-Table Name
           if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\HESB Lens.lnk")) { throw "No desktop icon" }
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Its window, as a person uses it
+        env: {PRINT_PICTURES: 1}
+        run: |
+          pip install -q playwright pillow httpx websockets
+          $h = "$env:USERPROFILE\HESB-Lens"
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\HESB Lens.lnk")
+          if ($link.TargetPath -ne "$h\runtime\HESB Lens.exe") { throw "The desktop icon opens $($link.TargetPath)" }
+          python installer\try_window.py pictures $link.TargetPath
+          $code = $LASTEXITCODE
+          Get-Content "$h\data\hesb-lens*.log"
+          if ($code) { exit $code }
+          Get-Process 'HESB Lens' -ErrorAction SilentlyContinue | Wait-Process -Timeout 20 -ErrorAction Stop  # nothing may stay behind
+          Remove-Item "$h\data" -Recurse
       - name: Ollama, the AI and the test receipts
         run: |
           cmd /c "`"$env:USERPROFILE\HESB-Lens\SETUP.cmd`" /auto < nul"
@@ -50,7 +65,7 @@ jobs:
           if ((Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing).Content -notmatch "HESB Lens") { throw "No front page" }
           $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
           if ($p.ExitCode -ne 3) { throw "The setup should refuse while the app is open, but ended with $($p.ExitCode)" }
-          Get-Process python -ErrorAction SilentlyContinue | Where-Object Path -like "$h\*" | Stop-Process -Force
+          Get-Process 'HESB Lens' | ForEach-Object { $_.CloseMainWindow() | Out-Null; if (-not $_.WaitForExit(40000)) { throw "It did not close" } }
           Start-Sleep 3
       - name: Update keeps bills and settings, a foreign folder is refused, removal keeps bills
         run: |

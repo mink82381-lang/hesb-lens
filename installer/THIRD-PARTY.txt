@@ -3,6 +3,7 @@ Programs by other people that come with HESB Lens
 Python 3.12 (Python Software Foundation License): runtime\LICENSE.txt
 Python libraries: each has its licence in runtime\Lib\site-packages, in the folder that ends with .dist-info
 Microsoft Visual C++ runtime files (msvcp140.dll, vcruntime140.dll and others): Microsoft redistributable files
+The window: pywebview (BSD 3-Clause), pythonnet (MIT) and the Microsoft WebView2 SDK files in runtime\Lib\site-packages\webview\lib
 Fonts and icons of the pages: hesb_lens\web\static\licenses.txt
 
 Downloaded during the setup from the makers, not part of this package

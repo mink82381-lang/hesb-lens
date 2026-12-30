@@ -153,7 +153,7 @@ def test_restore_brings_everything_back_on_a_new_computer(client, usb, settings,
     assert "Waiting for your choice" in c.get("/backup").text and len(zips(usb)) == 1
     name = zips(usb)[0].name
     assert c.post("/backup/restore", data={"file": name}, follow_redirects=False).status_code == 303
-    assert "is ready" in c.get("/backup").text and "open START.cmd again" in c.get("/overview").text and not c.store.document(1)
+    assert "is ready" in c.get("/backup").text and "Close HESB Lens and open it again" in c.get("/overview").text and not c.store.document(1)
     add(c.store, 5)  # added after the choice: it is set aside, not lost
 
     c = open_app(new)

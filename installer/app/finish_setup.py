@@ -29,6 +29,7 @@ OLLAMA_SHA256 = "c9863bd8abebee1edc956b10513ee80e553e8a9e23c23b3b2ba342e9d4ffcd6
 OLLAMA_SIZE = 2_109_369_192
 OLDEST_OLLAMA = (0, 40, 25)   # older ones were not tried with the faster AI
 
+WEBVIEW2_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"   # Microsoft's own small installer
 AI_SOURCE = "hf.co/unsloth/Qwen3.5-4B-MTP-GGUF:Q4_K_M"   # Qwen3.5 4B, Apache 2.0
 GB = 1_000_000_000
 
@@ -98,6 +99,46 @@ def look_at_computer(need_ollama: bool, need_ai: bool):
         raise Stop(f"There is not enough free space: {free:.0f} GB free, about {need} GB needed on the drive of {Path.home()}.")
     if need:
         say(f"      Free space: {free:.0f} GB, about {need} GB needed: good.")
+
+
+# --- WebView2, which draws the window of HESB Lens ----------------------------------------------
+
+def has_window_part() -> bool:
+    if sys.platform != "win32":
+        return True
+    import winreg
+    key = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    for root, path in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + key), (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + key), (winreg.HKEY_CURRENT_USER, "SOFTWARE\\" + key)):
+        try:
+            with winreg.OpenKey(root, path) as found:
+                if winreg.QueryValueEx(found, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def get_window_part():
+    """Windows 11 has it, and nearly every Windows 10. Without it HESB Lens opens in the browser, so this never stops the setup."""
+    if has_window_part():
+        return
+    say("      Installing Microsoft Edge WebView2, the part of Windows that shows the HESB Lens window.")
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "MicrosoftEdgeWebview2Setup.exe"
+        try:
+            with httpx.stream("GET", WEBVIEW2_URL, follow_redirects=True, timeout=60, verify=trust()) as reply:
+                reply.raise_for_status()
+                file.write_bytes(reply.read())
+            # The file changes with every version, so its signature is checked, not a fixed SHA-256
+            signed = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                     "$s = Get-AuthenticodeSignature -LiteralPath $env:HESB_FILE; if ($s.Status -eq 'Valid') { $s.SignerCertificate.Subject }"],
+                                    env={**os.environ, "HESB_FILE": str(file)}, capture_output=True, text=True, timeout=120).stdout
+            if "O=Microsoft Corporation" in signed:
+                subprocess.run([str(file), "/silent", "/install"], timeout=900)
+        except (httpx.HTTPError, OSError, subprocess.SubprocessError) as exc:
+            say(f"      It did not work ({type(exc).__name__}).")
+    if not has_window_part():
+        say("      It is still missing. HESB Lens will open in the browser instead.")
 
 
 # --- Ollama ----------------------------------------------------------------------------------
@@ -293,6 +334,7 @@ def main() -> int:
         step(1, "Looking at this computer")
         version = ollama_version(url)
         look_at_computer(not version and not ollama_folder(), not has_model(url, settings.fast_model))
+        get_window_part()
         step(2, "Ollama, which runs the AI")
         get_ollama(url)
         step(3, "The AI that reads the bills")

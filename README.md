@@ -14,11 +14,11 @@ Download the setup file from https://mink82381-lang.github.io/hesb-lens/ . It in
 2. Open the Ollama app.
 3. Double-click `SETUP.cmd` once. It needs Python 3.12 and the internet.
 4. Double-click `CHECK.cmd`. It reads two sample receipts with your real AI, one of them in Malay, and says what works.
-5. Double-click `START.cmd`. Your browser opens. Try `samples\samples.zip` and `samples\samples-malay.zip` first.
+5. Double-click `START.cmd`. HESB Lens opens in its own window. Try `samples\samples.zip` and `samples\samples-malay.zip` first.
 
 | File | Use |
 |---|---|
-| `START.cmd` | Open HESB Lens. Keep its window open while you work. |
+| `START.cmd` | Open HESB Lens in its own window. Closing the window stops it. |
 | `CHECK.cmd` | Test this computer and the real AI. |
 | `EVALUATE.cmd` | Score 30 new labelled receipts, items included, with the real AI. You can close it and open it again to continue. |
 | `FASTER-AI.cmd` | Optional: download a faster build of the same AI once (about 3.5 GB). |
@@ -284,6 +284,18 @@ The page **Backup** asks for a second place: a USB drive, a OneDrive folder or a
 - **Limits:** the backup is not encrypted, so whoever has it can read the bills. HESB Lens cannot see whether OneDrive really sent the file to the internet. It makes no copy while it is closed. Changes of the last 2 minutes can be missing.
 
 The place is kept in `data\backup.json`, not in the database, so the database has no new table or column.
+
+## New in 7.28.0: a window of its own
+
+HESB Lens opens like other programs: its own window, name and icon in the taskbar, no browser and no black window.
+
+- `window.py` shows the pages with WebView2 (through pywebview), a part of Windows 10 and 11. The pages are the same as before, and still only this computer can open them.
+- Closing the window stops HESB Lens and gives the AI's memory back. When a page has changes that are not saved, it asks first.
+- A second click on the icon brings the open window to the front. Two copies with different bills are told apart: the second one says which folder is open.
+- Without WebView2, HESB Lens opens in the browser and a message stays open; OK stops HESB Lens. `python -m hesb_lens --browser` always uses the browser.
+- Messages for a technician go to `data\hesb-lens.log`.
+- The setup file installs `runtime\HESB Lens.exe` (`installer/launcher.c`), which is Python with its own name and icon.
+- `installer/try_window.py` opens, uses and closes the real window on Windows.
 
 ## New in 7.27: everyday Malay, and a check of the meaning
 

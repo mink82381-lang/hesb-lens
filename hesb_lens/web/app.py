@@ -16,7 +16,7 @@ from PIL import Image
 
 from .. import __version__, asking, backup, company_rules, energy, evidence, export, history, ingest, periods, savings, trials
 from ..ai import UTILITY_FIELDS, AIFailed, AIUnavailable, LocalAI
-from ..config import Settings, load
+from ..config import ROOT, Settings, load
 from ..db import NO_FOLDER, STATES, Store
 from ..phone import PhoneLink, qr_svg
 from ..pipeline import FIELDS, LABELS, MONEY_FIELDS
@@ -334,10 +334,18 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     @app.get("/status")
     def status(doc: int = 0):
-        return {"version": __version__, "explaining": 0 if worker.without_ai else store.unexplained(), "explained": store.explained(doc) if doc else None,
+        return {"version": __version__, "folder": str(ROOT), "explaining": 0 if worker.without_ai else store.unexplained(), "explained": store.explained(doc) if doc else None,
                 "second": 0 if worker.without_ai else store.second_waiting(), "looked": not store.second_waiting(doc) if doc else None,
                 "counts": store.counts(), "now": store.reading_now(), "first": first_views(), "ai": worker.ai_status(), "starting": worker.starting(), "without_ai": worker.without_ai,
                 "phone": phone.state(), "backup": saver.state()}
+
+    @app.post("/window")
+    def to_front():
+        """The icon was clicked again while HESB Lens is open."""
+        show, closing = getattr(app.state, "show", None), getattr(app.state, "closing", False)
+        if show and not closing:
+            show()
+        return {"shown": bool(show) and not closing, "closing": closing}
 
     @app.post("/ai")
     def ai_mode(use: str = Form(...)):

@@ -96,7 +96,7 @@ def main() -> int:
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(json.dumps({"status": status, "calls": calls, "seconds": seconds, "engine": ocr.engine_name()},
                               indent=1, ensure_ascii=False), encoding="utf-8")
-    print("\nEverything works. Open START.cmd." if ok else f"\nSomething needs attention. Details: {log}")
+    print("\nEverything works. Open HESB Lens." if ok else f"\nSomething needs attention. Details: {log}")
     return 0 if ok else 1
 
 

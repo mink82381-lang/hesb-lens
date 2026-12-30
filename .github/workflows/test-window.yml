@@ -1,0 +1,35 @@
+# The tests and the real window on Windows, from the source, before a setup file is made.
+name: Test the window
+on:
+  push:
+    branches: [window-test]
+permissions: {contents: read}
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+  window:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: {run: {shell: powershell}}
+    env: {PRINT_PICTURES: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install -q -r requirements.txt
+          pip install -q playwright pillow httpx websockets
+      - run: python installer\try_window.py pictures cmd /c START.cmd
+      - if: always()
+        run: Get-Content data\hesb-lens*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pictures, path: pictures}

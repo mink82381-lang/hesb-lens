@@ -38,7 +38,7 @@ Var Result
 !define MUI_FINISHPAGE_TITLE "$FinishTitle"
 !define MUI_FINISHPAGE_TEXT "$FinishBody"
 !define MUI_FINISHPAGE_TEXT_LARGE
-!define MUI_FINISHPAGE_RUN "$INSTDIR\START.cmd"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\runtime\HESB Lens.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open HESB Lens"
 Var FinishTitle
 Var FinishBody
@@ -62,9 +62,9 @@ FunctionEnd
 Function FolderProblem
   StrCpy $0 ""
   ${If} ${FileExists} "$INSTDIR\setup\finish_setup.py"
-    ${If} ${FileExists} "$INSTDIR\runtime\python.exe"
+    ${If} ${FileExists} "$INSTDIR\runtime\python312.dll"  ; in use by HESB Lens.exe and by python.exe
       ClearErrors
-      FileOpen $1 "$INSTDIR\runtime\python.exe" a
+      FileOpen $1 "$INSTDIR\runtime\python312.dll" a
       ${If} ${Errors}
         StrCpy $0 "HESB Lens is open. Close its window, then try again."
       ${Else}
@@ -115,9 +115,9 @@ Section "HESB Lens"
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $1 $2 $3
   WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$1"
-  CreateShortCut "$DESKTOP\HESB Lens.lnk" "$INSTDIR\START.cmd" "" "$INSTDIR\hesb-lens.ico"
+  CreateShortCut "$DESKTOP\HESB Lens.lnk" "$INSTDIR\runtime\HESB Lens.exe" "" "$INSTDIR\hesb-lens.ico"
   CreateDirectory "$SMPROGRAMS\HESB Lens"
-  CreateShortCut "$SMPROGRAMS\HESB Lens\HESB Lens.lnk" "$INSTDIR\START.cmd" "" "$INSTDIR\hesb-lens.ico"
+  CreateShortCut "$SMPROGRAMS\HESB Lens\HESB Lens.lnk" "$INSTDIR\runtime\HESB Lens.exe" "" "$INSTDIR\hesb-lens.ico"
   CreateShortCut "$SMPROGRAMS\HESB Lens\Test HESB Lens.lnk" "$INSTDIR\CHECK.cmd" "" "$INSTDIR\hesb-lens.ico"
   CreateShortCut "$SMPROGRAMS\HESB Lens\Finish or repair the setup.lnk" "$INSTDIR\SETUP.cmd" "" "$INSTDIR\hesb-lens.ico"
   ; /S unpacks only. An IT person then runs SETUP.cmd.
@@ -131,7 +131,7 @@ SectionEnd
 Function FinishText
   ${If} $Result = 0
     StrCpy $FinishTitle "HESB Lens is ready"
-    StrCpy $FinishBody "Everything is installed, and the AI read two sample receipts.$\r$\n$\r$\nOpen HESB Lens from the desktop. Keep its black window open while you work."
+    StrCpy $FinishBody "Everything is installed, and the AI read two sample receipts.$\r$\n$\r$\nOpen HESB Lens from the desktop. It opens in its own window, and closing the window stops it."
   ${ElseIf} $Result = 2
     StrCpy $FinishTitle "HESB Lens is installed"
     StrCpy $FinishBody "Everything is installed, but the test with the sample receipts found something. You can open HESB Lens and try a bill.$\r$\n$\r$\nTo test again, choose Test HESB Lens in the Start menu."
@@ -143,7 +143,7 @@ FunctionEnd
 
 Section "Uninstall"
   ClearErrors
-  FileOpen $1 "$INSTDIR\runtime\python.exe" a
+  FileOpen $1 "$INSTDIR\runtime\python312.dll" a
   ${If} ${Errors}
     MessageBox MB_ICONSTOP "HESB Lens is open. Close its window, then try again." /SD IDOK
     Abort
@@ -163,6 +163,8 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   Delete "$DESKTOP\HESB Lens.lnk"
   RMDir /r "$SMPROGRAMS\HESB Lens"
+  RMDir /r "$LOCALAPPDATA\HESB Lens\window"
+  RMDir "$LOCALAPPDATA\HESB Lens"
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\HESB Lens"
   ${If} ${FileExists} "$INSTDIR\data\*.*"
