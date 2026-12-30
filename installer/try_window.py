@@ -92,7 +92,10 @@ good(f"The window is there after {time.monotonic() - began:.1f} s")
 picture("1-opening")
 until(status, 120, "the pages did not start")
 with sync_playwright() as p:
-    browser = until(lambda: p.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30, "no connection to the window")
+    def connect():
+        found = p.chromium.connect_over_cdp("http://127.0.0.1:9333")
+        return found if found.contexts and found.contexts[0].pages else found.close()
+    browser = until(connect, 30, "no connection to the window")
     page = browser.contexts[0].pages[0]
     page.wait_for_url(URL + "/**", timeout=60_000)
     page.wait_for_load_state("networkidle")
