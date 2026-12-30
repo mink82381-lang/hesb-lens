@@ -287,7 +287,7 @@ The place is kept in `data\backup.json`, not in the database, so the database ha
 
 ## New in 7.29.0: a 3D opening screen
 
-- While HESB Lens opens, its 3D H turns on the screen. It uses the waiting time that was there already and does not add any.
+- While HESB Lens opens, its 3D H turns on the screen. It is shown for at least 1.5 seconds, also when the pages are ready sooner. When they need longer, it adds no waiting.
 - Opened in a browser, the front page shows the same animation once for each tab.
 - When "Animation effects" is off in Windows (Settings, Accessibility, Visual effects), the H stands still.
 

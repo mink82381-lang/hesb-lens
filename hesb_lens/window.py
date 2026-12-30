@@ -8,12 +8,14 @@ import logging
 import os
 import sys
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 NAME = "HESB Lens"
 STATIC = Path(__file__).parent / "web" / "static"
+SEEN = 1.5  # seconds that the turning H is shown at least
 ICON = STATIC / "hesb-lens.ico"
 UNSAVED = "• "  # app.js puts this before the title of a page with changes that are not saved
 WAITING = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>HESB Lens</title><style>
@@ -88,6 +90,8 @@ class AppWindow:
         self.window = webview.create_window(NAME, html=opening(), width=1360, height=860, min_size=(760, 560),
                                             maximized=True, background_color="#F7F7FC", text_select=True, zoomable=True)
         self.window.events.before_show += lambda: self._prepare(self.window)
+        self.loaded_at = 0.0
+        self.window.events.loaded += self._loaded
         self.window.events.closing += self._may_close
         self.window.events.closed += self._close_others
 
@@ -121,6 +125,14 @@ class AppWindow:
         if user32.IsIconic(handle):
             user32.ShowWindow(handle, 9)
         user32.SetForegroundWindow(handle)
+
+    def let_it_turn(self):
+        """The pages can be ready before Windows shows anything. Then the opening screen would only flash, or not be seen at all."""
+        if self.window.events.loaded.wait(10):
+            time.sleep(max(0, self.loaded_at + SEEN - time.monotonic()))
+
+    def _loaded(self):
+        self.loaded_at = self.loaded_at or time.monotonic()  # the first page is the opening screen
 
     def open(self, path: str = "/"):
         self.window.load_url(self.home + path)
