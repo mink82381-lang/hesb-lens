@@ -18,6 +18,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     defaults: {run: {shell: powershell}}
+    env: {PRINT_PICTURES: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

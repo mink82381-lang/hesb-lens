@@ -18,7 +18,7 @@ pictures, command = Path(sys.argv[1]), sys.argv[2:]
 pictures.mkdir(parents=True, exist_ok=True)
 URL, user32 = "http://127.0.0.1:8765", ctypes.windll.user32
 user32.SetProcessDPIAware()
-env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9333"}
+env = {**os.environ, "HESB_LENS_TEST_PORT": "9333"}
 
 
 def windows() -> list[tuple[int, str, str]]:
@@ -50,11 +50,18 @@ def until(what, seconds: float, name: str):
             last = str(exc)[:300]
         time.sleep(0.2)
     picture("problem")
+    print(subprocess.run(["powershell", "-Command", "Get-CimInstance Win32_Process | Where-Object Name -match 'webview|python|HESB' | ForEach-Object { $_.Name + ' ' + $_.CommandLine.Substring(0, [Math]::Min(700, $_.CommandLine.Length)) }"], capture_output=True, text=True).stdout)
     raise SystemExit(f"PROBLEM: {name}\nWindows: {windows()}\n{last}")
 
 
 def picture(name: str):
-    ImageGrab.grab().save(pictures / f"{name}.png")
+    image = ImageGrab.grab()
+    image.save(pictures / f"{name}.png")
+    if os.environ.get("PRINT_PICTURES"):  # for a computer whose files cannot be fetched
+        import base64, io
+        small = io.BytesIO()
+        image.convert("RGB").save(small, "JPEG", quality=70)
+        print(f"PICTURE {name} {base64.b64encode(small.getvalue()).decode()}", flush=True)
 
 
 def status():
