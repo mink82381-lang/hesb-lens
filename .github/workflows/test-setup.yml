@@ -1,23 +1,50 @@
 # Installs HESB Lens from its setup file on a clean Windows computer of GitHub, with the real Ollama and the real AI.
 name: Test the setup file
 on:
-  workflow_dispatch:
-    inputs:
-      tag: {description: "Release to test, for example v7.27.1 (a draft works too)", required: true}
-      sha256: {description: "SHA-256 of HESB-Lens-Setup.exe", required: true}
-permissions: {contents: write}   # drafts can only be read with write access
+  push:
+    branches: [main]
+    paths: ["installer/**", ".github/workflows/test-setup.yml"]
+  release:
+    types: [published]
+permissions: {contents: read}
 jobs:
+  build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the setup file from this source
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+          pip install -q uv cairosvg pillow
+          git archive --format=zip -o /tmp/source.zip HEAD
+          bash installer/build.sh /tmp/source.zip /tmp/build
+          mkdir /tmp/out && cp /tmp/build/HESB-Lens-Setup-*.exe /tmp/out/HESB-Lens-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with: {name: setup, path: /tmp/out/HESB-Lens-Setup.exe, compression-level: 0, retention-days: 3}
   install:
+    needs: [build]
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults: {run: {shell: powershell}}
     steps:
-      - name: Get the setup file
-        env: {GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}", SHA: "${{ inputs.sha256 }}"}
+      - if: github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with: {name: setup}
+      - name: The released file, and its code on the page
+        if: github.event_name == 'release'
+        env: {TAG: "${{ github.event.release.tag_name }}"}
         run: |
-          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern HESB-Lens-Setup.exe
-          if ($LASTEXITCODE) { exit 1 }
-          if ((Get-FileHash HESB-Lens-Setup.exe -Algorithm SHA256).Hash -ne $env:SHA) { throw "Wrong file" }
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/HESB-Lens-Setup.exe"
+          curl.exe -sSfL -o HESB-Lens-Setup.exe $url
+          if ($LASTEXITCODE) { throw "The release has no HESB-Lens-Setup.exe" }
+          $code = (Get-FileHash HESB-Lens-Setup.exe -Algorithm SHA256).Hash
+          $page = (Invoke-WebRequest "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/main/docs/index.html" -UseBasicParsing).Content
+          if (-not $page.Contains($code) -or -not $page.Contains($url)) { throw "The page does not match this file: $code" }
+      - name: A clean computer
+        run: |
           if (Get-Command ollama -ErrorAction SilentlyContinue) { throw "Ollama is already here, so this is no clean test" }
           Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version | Format-List
       - name: Unpack
