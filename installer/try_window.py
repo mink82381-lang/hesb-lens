@@ -1,6 +1,6 @@
 """Uses the real HESB Lens window on Windows, as a person would, and takes pictures of the screen.
 
-    python installer/test_window.py PICTURES_FOLDER PROGRAM [ARGUMENTS]
+    python installer/try_window.py PICTURES_FOLDER PROGRAM [ARGUMENTS]
 Needs playwright (it only connects to the window) and pillow. HESB Lens must be closed before."""
 import ctypes
 import os
@@ -41,16 +41,16 @@ def ours(kind: str) -> list[int]:
 
 
 def until(what, seconds: float, name: str):
-    end = time.monotonic() + seconds
+    end, last = time.monotonic() + seconds, ""
     while time.monotonic() < end:
         try:
             if value := what():
                 return value
-        except httpx.HTTPError:
-            pass
+        except Exception as exc:  # not there yet
+            last = str(exc)[:300]
         time.sleep(0.2)
     picture("problem")
-    raise SystemExit(f"PROBLEM: {name}\nWindows: {windows()}")
+    raise SystemExit(f"PROBLEM: {name}\nWindows: {windows()}\n{last}")
 
 
 def picture(name: str):

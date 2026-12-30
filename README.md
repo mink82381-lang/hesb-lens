@@ -295,7 +295,7 @@ HESB Lens opens like other programs: its own window, name and icon in the taskba
 - Without WebView2, HESB Lens opens in the browser and a message stays open; OK stops HESB Lens. `python -m hesb_lens --browser` always uses the browser.
 - Messages for a technician go to `data\hesb-lens.log`.
 - The setup file installs `runtime\HESB Lens.exe` (`installer/launcher.c`), which is Python with its own name and icon.
-- `installer/test_window.py` opens, uses and closes the real window on Windows.
+- `installer/try_window.py` opens, uses and closes the real window on Windows.
 
 ## New in 7.27: everyday Malay, and a check of the meaning
 
