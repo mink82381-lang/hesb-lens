@@ -16,7 +16,7 @@
 <h1>One file sets up all of HESB Lens.</h1>
 <p class="lead">HESB Lens reads energy bills and receipts with an AI on your own computer, and adds them up to a 12-month energy report. The setup installs the program, Ollama and the AI, and then tests them.</p>
 <div class="get"><a class="button" href="https://mink82381-lang.github.io/hesb-lens/HESB-Lens-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></svg>Download for Windows</a>
-<p>Version 7.28.0, 100 MB, free.<br>For Windows 10 and 11, 64-bit.</p></div>
+<p>Version 7.28.1, 100 MB, free.<br>For Windows 10 and 11, 64-bit.</p></div>
 <figure><div class="shot"><img src="overview.webp" width="1360" height="965" alt="The Overview page of HESB Lens: electricity and carbon of 12 months, energy by month, and how close each place is to the EECA 2024 limit."></div><figcaption>The Overview page, with sample bills.</figcaption></figure>
 </div></div>
 
@@ -36,7 +36,7 @@
 <div class="scroll"><table>
 <thead><tr><th>Part</th><th>What it does</th><th>Licence</th><th class="num">Download</th></tr></thead>
 <tbody>
-<tr><th>HESB Lens 7.28.0</th><td>The program, with its own Python and text reader</td><td>In the setup file</td><td class="num">0.1 GB</td></tr>
+<tr><th>HESB Lens 7.28.1</th><td>The program, with its own Python and text reader</td><td>In the setup file</td><td class="num">0.1 GB</td></tr>
 <tr><th><a href="https://ollama.com">Ollama</a> 0.40.26</th><td>Runs the AI on this computer</td><td>MIT</td><td class="num">2.1 GB</td></tr>
 <tr><th><a href="https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF">Qwen3.5 4B</a></th><td>The AI that reads the bills</td><td>Apache 2.0</td><td class="num">3.5 GB</td></tr>
 </tbody>
@@ -62,9 +62,9 @@
 <div class="command"><button class="copy" type="button">Copy</button><pre><code>$file = "$env:USERPROFILE\Downloads\HESB-Lens-Setup.exe"
 curl.exe -L -o $file https://mink82381-lang.github.io/hesb-lens/HESB-Lens-Setup.exe
 $code = (Get-FileHash $file -Algorithm SHA256).Hash
-$right = "080C096AB44274973DF135AAD04854E0CA43C5779146FD564EA4D882274FB47D"
+$right = "6DF3EE4BA59701958734D48D8D98133BBAA8CDB4DD5249485EF8D438C5D9689F"
 if ($code -eq $right) { &amp; $file } else { "Wrong file. Do not open it." }</code></pre></div>
-<p style="margin-top:20px">SHA-256 of version 7.28.0:<br><span class="hash">080C096AB44274973DF135AAD04854E0CA43C5779146FD564EA4D882274FB47D</span></p>
+<p style="margin-top:20px">SHA-256 of version 7.28.1:<br><span class="hash">6DF3EE4BA59701958734D48D8D98133BBAA8CDB4DD5249485EF8D438C5D9689F</span></p>
 </section>
 
 <section class="wrap" id="questions">

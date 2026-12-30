@@ -58,6 +58,29 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+; What our own uninstaller leaves: the bills in data\ and settings.toml, and nothing else. $2 becomes 1.
+Function LeftByUs
+  StrCpy $2 0
+  ${IfNot} ${FileExists} "$INSTDIR\data\hesb-lens.db"
+  ${AndIfNot} ${FileExists} "$INSTDIR\data\last-check.json"
+  ${AndIfNot} ${FileExists} "$INSTDIR\data\hesb-lens.log"
+    Return
+  ${EndIf}
+  StrCpy $2 1
+  FindFirst $3 $4 "$INSTDIR\*.*"
+  ${DoWhile} $4 != ""
+    ${If} $4 != "."
+    ${AndIf} $4 != ".."
+    ${AndIf} $4 != "data"
+    ${AndIf} $4 != "settings.toml"
+    ${AndIf} $4 != "uninstall.exe"
+      StrCpy $2 0
+    ${EndIf}
+    FindNext $3 $4
+  ${Loop}
+  FindClose $3
+FunctionEnd
+
 ; Never write into a folder that this setup did not make, above all not into another HESB Lens with its bills.
 Function FolderProblem
   StrCpy $0 ""
@@ -73,7 +96,9 @@ Function FolderProblem
     ${EndIf}
   ${ElseIf} ${FileExists} "$INSTDIR\*.*"
     ${DirState} "$INSTDIR" $1
+    Call LeftByUs
     ${If} $1 = 1
+    ${AndIf} $2 = 0
       StrCpy $0 "This folder already has other files in it:$\r$\n$INSTDIR$\r$\n$\r$\nChoose a new or empty folder."
     ${EndIf}
   ${EndIf}
@@ -168,7 +193,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\HESB Lens"
   ${If} ${FileExists} "$INSTDIR\data\*.*"
-    MessageBox MB_ICONINFORMATION "HESB Lens is removed. Your bills and answers were kept in:$\r$\n$INSTDIR\data$\r$\n$\r$\nOllama and the AI were kept too, because other programs may use them. You can remove Ollama in Windows Settings, under Apps." /SD IDOK
+    MessageBox MB_ICONINFORMATION "HESB Lens is removed. Your bills and answers were kept in:$\r$\n$INSTDIR\data$\r$\nWhen you install HESB Lens there again, they come back.$\r$\n$\r$\nOllama and the AI were kept too, because other programs may use them. You can remove Ollama in Windows Settings, under Apps." /SD IDOK
   ${Else}
     Delete "$INSTDIR\settings.toml"
     RMDir "$INSTDIR"
