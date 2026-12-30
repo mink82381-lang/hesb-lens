@@ -154,6 +154,7 @@ def in_window(settings: Settings, url: str, file: Path) -> int:
     def work():
         server.start()
         if server.ready():
+            app.let_it_turn()
             app.open()
         else:
             failed()

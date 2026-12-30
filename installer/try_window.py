@@ -13,12 +13,14 @@ from pathlib import Path
 
 import httpx
 from PIL import ImageGrab
+from websockets.sync.client import connect as socket
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 pictures, command = Path(sys.argv[1]), sys.argv[2:]
 pictures.mkdir(parents=True, exist_ok=True)
 URL, user32 = "http://127.0.0.1:8765", ctypes.windll.user32
 user32.SetProcessDPIAware()
+user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 2)  # "Animation effects" on; Windows Server has them off
 env = {**os.environ, "HESB_LENS_TEST_PORT": "9333"}
 
 
@@ -103,6 +105,32 @@ start()
 form = until(lambda: ours("WindowsForms"), 60, "the window did not open")[0]
 good(f"The window is there after {time.monotonic() - began:.1f} s")
 picture("1-opening")
+LOOK = """(() => { const v = document.querySelector('#lens-intro[data-startup] video'); return v && JSON.stringify({time: v.currentTime,
+ playing: !!document.querySelector('.lens-playing'), still: matchMedia('(prefers-reduced-motion: reduce)').matches}) })()"""
+
+
+timeline = []
+
+
+def turning():
+    """The 3D H of the opening screen: how far it has turned. The screen is gone when the pages are ready."""
+    tab = next(t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False, timeout=5).json() if t["type"] == "page")
+    with socket(tab["webSocketDebuggerUrl"], origin=None) as line:
+        line.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": LOOK}}))
+        found = json.loads(line.recv(timeout=5))["result"]["result"].get("value")
+    timeline.append(f"{time.monotonic() - began:.1f} s {tab['url'][:30]} {found}")
+    if found is None:
+        assert tab["url"].startswith(URL), tab["url"]
+        print("\n".join(timeline))
+        raise SystemExit("PROBLEM: the opening screen was gone before the H turned")
+    found = json.loads(found)
+    return found if found["playing"] and found["time"] > 0.4 else None
+
+
+seen = until(turning, 30, "the 3D H does not turn")
+picture("1b-turning")
+print("\n".join(timeline))
+good(f"The opening screen after {time.monotonic() - began:.1f} s: {seen}")
 until(status, 120, "the pages did not start")
 with sync_playwright() as p:
     def connect():
@@ -169,7 +197,6 @@ time.sleep(3)
 good("It opens again at once")
 
 # Playwright changes how files are saved, so this window is steered without it
-from websockets.sync.client import connect as socket
 tab = until(lambda: next((t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False).json() if t["type"] == "page" and t["url"].startswith(URL)), None), 60, "no page")
 known = {h for h, _, _ in windows()}
 with socket(tab["webSocketDebuggerUrl"], origin=None) as line:
