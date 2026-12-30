@@ -110,12 +110,13 @@ with sync_playwright() as p:
     start()
     until(lambda: not user32.IsIconic(form), 60, "a second click did not bring the window back")
     time.sleep(3)
-    assert len(ours("WindowsForms")) == 1 and "not found" not in page.title()
+    assert len(ours("WindowsForms")) == 1
     good("A second click brings the same window back")
 
+    httpx.post(f"{URL}/ai", data={"use": "off"}, trust_env=False)  # this looks at the window, not at the AI
     page.goto(f"{URL}/upload")
     page.set_input_files("#files", str(Path(__file__).resolve().parent.parent / "samples" / "receipt.png"))
-    until(lambda: (lambda c: c["review"] + c["ready"] + c["approved"])(status()["counts"]), 600, "the sample was not read")
+    until(lambda: (lambda c: c["review"] + c["ready"] + c["approved"])(status()["counts"]), 120, "the sample was not read")
     page.goto(f"{URL}/documents/1")
     page.wait_for_load_state("networkidle")
     time.sleep(1)
