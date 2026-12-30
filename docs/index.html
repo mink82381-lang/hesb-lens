@@ -15,8 +15,8 @@
 <div class="hero"><div class="wrap">
 <h1>One file sets up all of HESB Lens.</h1>
 <p class="lead">HESB Lens reads energy bills and receipts with an AI on your own computer, and adds them up to a 12-month energy report. The setup installs the program, Ollama and the AI, and then tests them.</p>
-<div class="get"><a class="button" href="https://github.com/mink82381-lang/hesb-lens/releases/download/v7.27.1/HESB-Lens-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></svg>Download for Windows</a>
-<p>Version 7.27.1, 121 MB, free.<br>For Windows 10 and 11, 64-bit.</p></div>
+<div class="get"><a class="button" href="https://mink82381-lang.github.io/hesb-lens/HESB-Lens-Setup.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></svg>Download for Windows</a>
+<p>Version 7.27.1, 99 MB, free.<br>For Windows 10 and 11, 64-bit.</p></div>
 <figure><div class="shot"><img src="overview.webp" width="1360" height="965" alt="The Overview page of HESB Lens: electricity and carbon of 12 months, energy by month, and how close each place is to the EECA 2024 limit."></div><figcaption>The Overview page, with sample bills.</figcaption></figure>
 </div></div>
 
@@ -60,11 +60,11 @@
 <h2>Install with commands</h2>
 <p>For an IT person. Open PowerShell and paste this. It downloads the setup file, checks that it is the right one, and opens it.</p>
 <div class="command"><button class="copy" type="button">Copy</button><pre><code>$file = "$env:USERPROFILE\Downloads\HESB-Lens-Setup.exe"
-curl.exe -L -o $file https://github.com/mink82381-lang/hesb-lens/releases/download/v7.27.1/HESB-Lens-Setup.exe
+curl.exe -L -o $file https://mink82381-lang.github.io/hesb-lens/HESB-Lens-Setup.exe
 $code = (Get-FileHash $file -Algorithm SHA256).Hash
-$right = "B228444F72861E9B5DF5EFECFBF155E361755F6A1D2F96DBA0DD2D18AB20496B"
+$right = "6E8DFEAB48951DFA10588E5A65B857177C3370D1ABDA928D2CE24E08D82243BF"
 if ($code -eq $right) { &amp; $file } else { "Wrong file. Do not open it." }</code></pre></div>
-<p style="margin-top:20px">SHA-256 of version 7.27.1:<br><span class="hash">B228444F72861E9B5DF5EFECFBF155E361755F6A1D2F96DBA0DD2D18AB20496B</span></p>
+<p style="margin-top:20px">SHA-256 of version 7.27.1:<br><span class="hash">6E8DFEAB48951DFA10588E5A65B857177C3370D1ABDA928D2CE24E08D82243BF</span></p>
 </section>
 
 <section class="wrap" id="questions">

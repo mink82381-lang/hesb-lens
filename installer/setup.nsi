@@ -12,6 +12,7 @@ InstallDir "$PROFILE\HESB-Lens"
 InstallDirRegKey HKCU "Software\HESB Lens" "Folder"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+SetCompressorDictSize 64
 BrandingText "HESB Lens ${VERSION}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "HESB Lens"

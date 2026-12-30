@@ -20,9 +20,13 @@ if [ ! -d cache/runtime ]; then
   cp -r cache/py/tools cache/runtime
   mkdir -p cache/runtime/Lib/site-packages; cp -r cache/site/. cache/runtime/Lib/site-packages/
   find cache/vc -iname '*.dll' -exec cp {} cache/runtime/ \;
-  # not needed to run: headers, link libraries, pip, tests, Tk, the video reader of OpenCV, the compiler for Intel NPUs
+  # not needed to run: headers, link libraries, pip, tests, Tk, the video reader of OpenCV,
+  # and the parts of OpenVINO for graphics chips and other file formats (the text reader runs an ONNX model on the processor).
+  # GitHub takes no file of 100 MB or more, so the size matters
   ( cd cache/runtime; rm -rf include libs Lib/test Lib/idlelib Lib/tkinter Lib/ensurepip Lib/turtledemo DLLs/_tkinter.pyd DLLs/tcl* DLLs/tk* tcl
-    cd Lib/site-packages; rm -rf bin pip pip-* pytest _pytest pytest-* cv2/opencv_videoio_ffmpeg*.dll openvino/libs/*.lib openvino/libs/openvino_intel_npu_compiler.dll )
+    cd Lib/site-packages; rm -rf bin pip pip-* pytest _pytest pytest-* cv2/opencv_videoio_ffmpeg*.dll openvino/libs/*.lib openvino/libs/openvino_intel_npu_compiler.dll \
+       openvino/libs/openvino_intel_{npu,gpu}_plugin.dll openvino/libs/cache.json openvino/libs/openvino_{tensorflow,tensorflow_lite,pytorch,gguf,paddle}_frontend.dll \
+       openvino/include pygments pygments-* PIL/_avif*.pyd; find numpy onnxruntime -type d -name tests -prune -exec rm -rf {} + )
 fi
 cp -r cache/runtime stage/runtime
 cp -r src/hesb_lens stage/; find stage -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -45,6 +49,6 @@ back = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=side.encode()))).conver
 back.alpha_composite(mark, (40, 112)); back.convert("RGB").save(f"{w}/side.bmp")
 P
 # FAST=1 packs quickly, for trying things out
-if [ -n "${FAST:-}" ]; then sed "s#/SOLID lzma#zlib#" "$HERE/setup.nsi" > setup-fast.nsi; NSI=$PWD/setup-fast.nsi; else NSI=$HERE/setup.nsi; fi
+if [ -n "${FAST:-}" ]; then sed "s#/SOLID lzma#zlib#; /DictSize/d" "$HERE/setup.nsi" > setup-fast.nsi; NSI=$PWD/setup-fast.nsi; else NSI=$HERE/setup.nsi; fi
 makensis -V2 -DVERSION="$VERSION" -DSTAGE="$PWD/stage" -DOUT="$PWD/HESB-Lens-Setup-$VERSION.exe" "$NSI"
 ls -l "HESB-Lens-Setup-$VERSION.exe"; sha256sum "HESB-Lens-Setup-$VERSION.exe"
