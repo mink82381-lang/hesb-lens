@@ -79,6 +79,22 @@ def test_a_kind_of_shop_is_no_shop_name():
     assert "96.00" in ask("What did we pay at Popular Book?")["text"]
 
 
+def test_travel_is_a_kind_of_spending():
+    assert "145.00 on 2 receipts" in ask("How much did we spend on travel this year?")["text"] and "145.00" in ask("Berapa belanja perjalanan tahun ini?")["text"]
+
+
+def test_receipts_of_a_similar_kind_are_mentioned(settings, ollama):
+    medicine = [{"means": "products: Medicine and health"}, {"fits": "yes"}]
+    ollama.replies = [*medicine, *medicine, None]
+    a = ask("How much did we spend on medicine?", ai=LocalAI(settings))
+    assert a["text"] == "No approved receipt matches this. But 1 receipt in the category Medical has a total of MYR 120.00." and [r["doc"] for r in a["rows"]] == [8]
+    assert "120.00" not in ask("How much did we spend on medicine in December 2026?", ai=LocalAI(settings))["text"]
+    a = ask("How much for food in November 2026?", [d for d in DOCS if d["id"] == 8])
+    assert a["text"] == "No approved receipt matches this." and not a["rows"]
+    a = ask("How much on petrol?", [{**DOCS[2], "category": "Other"}])
+    assert "But items in the group Fuel and transport cost MYR 80.00, on 1 receipt" in a["text"]
+
+
 def test_items_currencies_and_missing_amounts():
     a = ask("How much did we pay for milk?")
     assert "15.80" in a["text"] and any("Pulled milk tea" in n for n in a["notes"])

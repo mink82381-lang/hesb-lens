@@ -2,9 +2,10 @@
 {% block title %}Checks · HESB Lens{% endblock %}{% block crumb %}Checks{% endblock %}
 {% block main %}
 <div class="head"><h1>Checks</h1></div>
-<p class="lead">{% if found %}{{ found|length + hidden }} receipt{{ " has" if found|length + hidden == 1 else "s have" }} something odd{% else %}Nothing odd was found{% endif %}{% if folder is not none %} in {{ folder_name }}{% endif %}. HESB Lens looks for copies of a receipt, dates in the future, unusual totals and broken company rules.</p>
-{% for d, some in found %}<article class="panel odd-one"><div class="row"><a href="/documents/{{ d.id }}"><b>{{ d.shop or d.seller or d.name }}</b></a><small>Receipt {{ d.id }}{% if d.date %} · {{ d.date|day }}{% endif %}{% if d.total %} · {{ d.currency }} {{ d.total|money }}{% endif %}</small></div>
-{% for w in some %}<form method="post" action="/checks/{{ d.id }}/fine"><span>{{ icon("TriangleAlert") }} {{ w.text }}{% if w.other %} <a href="/documents/{{ w.other }}">Open receipt {{ w.other }}</a>{% endif %}</span><input type="hidden" name="warning" value="{{ w.key }}"><button class="plain">This is fine</button></form>{% endfor %}</article>
+<p class="lead">{% if found %}{{ found|length + hidden }} receipt{{ " has" if found|length + hidden == 1 else "s have" }} something odd{% else %}Nothing odd was found{% endif %}{% if folder is not none %} in {{ folder_name }}{% endif %}. HESB Lens looks for copies of a document, dates in the future, unusual totals, unusual energy use and broken company rules.</p>
+{% for w in limits %}<p class="note{{ " bad" if w.level == "over" }}">{{ icon("Zap") }} {% if w.folder %}<b>{{ w.folder }}</b>: {% endif %}{{ w.text }} <a href="/energy">Open Energy</a></p>{% endfor %}
+{% for d, some in found %}<article class="panel odd-one"><div class="row"><a href="/documents/{{ d.id }}"><b>{{ d.shop or d.seller or d.name }}</b></a><small>Document {{ d.id }}{% if d.date %} · {{ d.date|day }}{% endif %}{% if d.total %} · {{ d.currency }} {{ d.total|money }}{% endif %}</small></div>
+{% for w in some %}<form method="post" action="/checks/{{ d.id }}/fine"><span>{{ icon("TriangleAlert") }} {{ w.text }}{% if w.other %} <a href="/documents/{{ w.other }}">Open document {{ w.other }}</a>{% endif %}</span><input type="hidden" name="warning" value="{{ w.key }}"><button class="plain">This is fine</button></form>{% endfor %}</article>
 {% endfor %}{% if hidden %}<p class="small">And {{ hidden }} more.</p>{% endif %}
 <h2 id="rules">Company rules</h2>
 {% if problem %}<p class="note bad" role="alert">{{ problem }}</p>{% endif %}

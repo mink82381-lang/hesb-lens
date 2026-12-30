@@ -1,0 +1,62 @@
+{% extends "base.html" %}{% import "energy-parts.html" as parts %}{% import "history-parts.html" as past %}
+{% set there = e.months|length > 0 %}
+{% block title %}Energy report{% if there %} {{ e.months[0].name }} to {{ e.months[-1].name }}{% endif %}{% endblock %}{% block crumb %}Energy report{% endblock %}
+{% block main %}
+<div class="next noprint">{% if there %}<button type="button" class="button primary" id="print">{{ icon("Printer") }} Print or save as PDF</button>{% endif %}<a class="button second" href="/energy{{ "?last=" ~ e.last if there }}">Back</a></div>
+<article class="report energy-report">
+<header><div>{% if organisation %}<p class="org">{{ organisation }}</p>{% endif %}<h1>Energy report, 12 months</h1>{% if folders %}<p>Folder: {{ folder_name }}</p>{% endif %}</div>
+<p>{% if there %}{{ e.months[0].name }} to {{ e.months[-1].name }}<br>{% endif %}Made on {{ today|day }}</p></header>
+{% if waiting %}<p class="note">{{ waiting }} bill{{ " is" if waiting == 1 else "s are" }} not approved yet and not counted here.</p>{% endif %}
+{% if not there %}<p>No approved energy bill with a clear use and billing period.</p>{% else %}
+{% if not e.full %}<p class="note">These 12 months are not complete. See “Still to check”.</p>{% endif %}
+<table class="list totals"><tbody>
+<tr><th>All energy</th><td class="num"><b>{{ e.gj|two }} GJ</b></td><td>{% for k in e.kinds %}{{ k.name }} {{ k.gj|two }} GJ{{ ", " if not loop.last }}{% endfor %}</td></tr>
+{% if e.kwh %}<tr><th>Electricity</th><td class="num"><b>{{ "{:,.0f}".format(e.kwh) }} kWh</b></td><td>{% if e.demand is not none %}Highest demand of one bill: {{ "{:,.0f}".format(e.demand) }} kW{% endif %}</td></tr>{% endif %}
+<tr><th>Carbon</th><td class="num"><b>{{ e.co2|two }} tCO₂e</b></td><td>{% for k in e.kinds if k.no_carbon %}{{ "Without " if loop.first else " and " }}{{ k.name|lower }}{% endfor %}</td></tr>
+<tr><th>Energy per unit (SEC)</th><td class="num"><b>{{ e.sec|few ~ " GJ per " ~ (unit or "unit") if e.sec is not none else "Not known" }}</b></td><td>{% if e.sec is not none %}{{ "{:,f}".format(e.made) }} {{ unit or "units" }} made, {{ e.sec_months }} of 12 months{% else %}No production was entered{% endif %}</td></tr>
+{% for b in buildings %}<tr><th>Energy per m²{{ ", " ~ b.folder if folder is none and folders }}</th><td class="num"><b>{{ "{:,.1f}".format(b.kwh) }} kWh per m²</b></td><td>{{ "{:.3f}".format(b.gj) }} GJ per m². {{ b.name }}, {{ "{:,f}".format(b.area) }} m² gross floor area{% if b.stars %}. {{ b.stars }} of 5 stars{% endif %}{% if b.until != e.months[-1].name %}. 12 months up to {{ b.until }}{% endif %}{% if b.found < 12 %}. {{ b.found }} of 12 months have a bill{% endif %}</td></tr>
+{% endfor %}<tr><th>Charges</th><td class="num"><b>{{ e.currencies|join(", ") }} {{ e.cost|money }}</b></td><td>{{ e.bills|length }} approved bill{{ "" if e.bills|length == 1 else "s" }}</td></tr>
+<tr><th>EECA 2024 limit</th><td class="num"><b>{{ "{:,.1f}".format(e.gj / e.limit * 100) }}%</b></td><td>of {{ "{:,.0f}".format(e.limit) }} GJ in 12 consecutive months</td></tr>
+</tbody></table>
+<p>{{ parts.limit(e) }}{% if folder is none and folders %} This report adds up all folders, but the limit is for one place.{% endif %}</p>
+{% if limits or e.unusual %}<h2>Warnings</h2><ul>
+{% for w in limits %}<li>{% if w.folder and folder is none %}{{ w.folder }}: {% endif %}{{ w.text }}</li>{% endfor %}
+{% for w in e.unusual %}<li>Document {{ w.id }}: {{ w.text }}{% if w.fine %} A person marked this as fine on {{ w.fine|moment }}.{% endif %}</li>{% endfor %}</ul>{% endif %}
+<section class="graph"><h2>Energy by month</h2>{{ parts.key(e) }}{{ parts.chart(e) }}</section>
+<h2>Month by month</h2>
+<table class="list"><thead><tr><th>Month</th><th class="num">kWh</th>{% if e.heat %}<th class="num">Thermal GJ</th>{% endif %}<th class="num">{{ "All GJ" if e.heat else "GJ" }}</th><th class="num">tCO₂e</th><th class="num">Highest kW</th><th class="num">Charges ({{ e.currencies|join(", ") }})</th>{% if e.sec is not none %}<th class="num">Production{{ " (" ~ unit ~ ")" if unit }}</th><th class="num">SEC</th>{% endif %}</tr></thead><tbody>
+{% for m in e.months %}<tr><td>{{ m.name }}</td>{% if m.bills %}<td class="num">{{ "{:,.0f}".format(m.kwh) }}</td>{% if e.heat %}<td class="num">{{ m.heat|two }}</td>{% endif %}<td class="num">{{ m.gj|two }}</td><td class="num">{{ m.co2|two }}</td><td class="num">{{ "{:,.0f}".format(m.demand) if m.demand is not none }}</td><td class="num">{{ m.cost|money }}</td>{% else %}<td colspan="{{ 6 if e.heat else 5 }}">No bill</td>{% endif %}{% if e.sec is not none %}<td class="num">{{ "{:,f}".format(m.made) if m.made is not none }}</td><td class="num">{{ m.sec|few }}</td>{% endif %}</tr>{% endfor %}
+<tr class="sum"><th>12 months</th><th class="num">{{ "{:,.0f}".format(e.kwh) }}</th>{% if e.heat %}<th class="num">{{ e.heat|two }}</th>{% endif %}<th class="num">{{ e.gj|two }}</th><th class="num">{{ e.co2|two }}</th><th class="num">{{ "{:,.0f}".format(e.demand) if e.demand is not none }}</th><th class="num">{{ e.cost|money }}</th>{% if e.sec is not none %}<th class="num">{{ "{:,f}".format(e.made) }}</th><th class="num">{{ e.sec|few }}</th>{% endif %}</tr></tbody></table>
+{% if e.sec is not none and e.sec_months < 12 %}<p class="small">Production and SEC of the 12 months count only the {{ e.sec_months }} month{{ "" if e.sec_months == 1 else "s" }} that have a bill and production.</p>{% endif %}
+<h2>By kind of energy</h2>
+<table class="list"><thead><tr><th>Energy</th><th class="num">Used</th><th class="num">GJ for one unit</th><th class="num">GJ</th><th class="num">Share</th><th class="num">tCO₂e</th></tr></thead><tbody>
+{% for k in e.kinds %}<tr><td>{{ k.name }}</td><td class="num">{{ "{:,f}".format(k.use) }} {{ k.unit }}</td><td class="num">{{ k.factor }}</td><td class="num">{{ k.gj|two }}</td><td class="num">{{ "{:.1f}%".format(k.gj / e.gj * 100) if e.gj }}</td><td class="num">{{ "Not known" if k.co2 is none else k.co2|two }}</td></tr>{% endfor %}</tbody></table>
+{% if saving.rows %}{% set cash = saving.currency %}<h2>Energy-saving measures</h2>
+<table class="list measured"><thead><tr><th>Category</th><th>Type</th><th>Description</th><th class="num">Investment ({{ cash }})</th><th class="num">Saves GJ a year</th><th class="num">Saves {{ cash }} a year</th><th class="num">Payback</th><th>Status</th></tr></thead><tbody>
+{% for m in saving.rows %}<tr><td>{{ m.category }}</td><td>{{ m.type }}</td><td>{% if folder is none and m.folder %}{{ m.folder }}: {% endif %}{{ m.description }}{% if m.reason %}<br>Rejected because: {{ m.reason }}{% endif %}</td><td class="num">{{ m.cost|money if m.cost is not none else "Not known" }}</td><td class="num">{{ m.gj|two if m.gj is not none else "Not known" }}</td><td class="num">{{ (m.money|money) ~ (" est." if m.estimated else "") if m.money is not none else "Not known" }}</td><td class="num">{{ m.payback|years }}</td><td>{{ m.status }}</td></tr>{% endfor %}</tbody></table>
+{% if saving.completed %}<h3>Completed measures</h3>
+<table class="list measured"><thead><tr><th>Category</th><th>Type</th><th>Description</th><th class="num">Yearly savings (GJ)</th><th class="num">Yearly savings ({{ cash }})</th><th class="num">Investment ({{ cash }})</th><th class="num">Simple payback</th><th>Completed</th><th>Saving is</th></tr></thead><tbody>
+{% for m in saving.completed %}<tr><td>{{ m.category }}</td><td>{{ m.type }}</td><td>{{ m.description }}</td><td class="num">{{ m.gj|two if m.gj is not none else "Not known" }}</td><td class="num">{{ (m.money|money) ~ (" est." if m.estimated else "") if m.money is not none else "Not known" }}</td><td class="num">{{ m.cost|money if m.cost is not none else "Not known" }}</td><td class="num">{{ m.payback|years }}</td><td class="when">{{ m.completed|month }}</td><td>{{ "Measured" if m.measured else "Expected" }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% for w in saving.warnings %}<p class="note">{{ w }}</p>{% endfor %}<ul class="small">{{ parts.savings_rules(saving) }}</ul>{% endif %}
+<h2>Accounts</h2>
+<table class="list"><thead><tr><th>Account</th><th>Supplier</th><th>Energy</th><th>Tariff</th><th class="num">Months with a bill</th></tr></thead><tbody>
+{% for a in e.accounts %}<tr><td>{{ a.account or "No number" }}</td><td>{{ a.seller }}</td><td>{{ a.kind }}</td><td>{{ a.tariff }}</td><td class="num">{{ a.months|length }} of 12</td></tr>{% endfor %}</tbody></table>
+{% if not e.full or e.open %}<h2>Still to check</h2><ul>
+{% for a in e.accounts if a.missing %}<li>{{ a.kind }}, account {{ a.account or "without a number" }}: no bill for {{ a.missing|join(", ") }}.</li>{% endfor %}
+{% for text, doc in e.open %}<li>Document {{ doc }} {{ text }}</li>{% endfor %}</ul>{% endif %}
+{% set numbers = e.bills|selectattr("number")|list %}<h2>Bills behind these figures</h2>
+<table class="list bills"><thead><tr><th class="num">Document</th><th>Month</th><th>Account</th>{% if numbers %}<th>Bill number</th>{% endif %}<th>Billing period</th><th class="num">Used</th><th class="num">GJ</th><th class="num">Charges</th></tr></thead><tbody>
+{% for m in e.months %}{% for b in m.bills %}<tr><td class="num">{{ b.id }}</td><td class="when">{{ m.name }}</td><td>{{ b.account }}</td>{% if numbers %}<td>{{ b.number }}</td>{% endif %}<td class="when">{{ b.start|string|day }} to {{ b.end|string|day }}</td><td class="num">{{ "{:,f}".format(b.use) }} {{ b.unit }}</td><td class="num">{{ b.gj|two }}</td><td class="num">{{ b.currency ~ " " ~ (b.cost|money) if b.cost is not none else "Not known" }}</td></tr>{% endfor %}{% endfor %}</tbody></table>
+<h2>History of these bills</h2>
+<table class="list bills trail"><thead><tr><th class="num">Document</th><th>Added</th><th>Last read</th><th>What a person changed</th><th>Approved</th></tr></thead><tbody>
+{% for t in trail %}<tr><td class="num">{{ t.id }}</td><td class="when">{{ t.added|moment }}</td><td class="when">{{ t.read|moment }}</td><td>{% for x in t.changes %}<div>{{ x.at|moment }}, {{ x.title|lower }}{% for y in x.rows %}{{ ": " if loop.first else "; " }}{{ past.change(y) }}{% endfor %}{% if x.note and x.step == "fine" %}: {{ x.note }}{% endif %}</div>{% else %}Nothing{% endfor %}</td><td class="when">{{ t.approved|moment }}</td></tr>{% endfor %}</tbody></table>
+{% if lost %}<p>Bills that were deleted, and are not in the figures above:</p><ul>
+{% for x in lost %}<li>Document {{ x.document_id }}, {{ x.file }}: {{ x.seller or "no supplier" }}{% if x.start and x.end %}, {{ x.start|day }} to {{ x.end|day }}{% endif %}{% if x.use %}, {{ x.use }}{% endif %}. Deleted {{ x.at|moment }}. {{ x.note }}</li>{% endfor %}</ul>{% endif %}
+<section class="entry"><h2>How these figures are made</h2><ul class="small">{{ parts.rules(e) }}
+{% if buildings %}<li>Energy per square metre: all energy of the 12 months divided by the gross floor area, which a person typed. Stars of office buildings: GP/ST/No.48/2024 (Pind. 1/2026). They are not an official label.</li>{% endif %}
+<li>“Document” is the number of the bill in HESB Lens, where its picture is kept.</li></ul></section>
+<p class="small">This report helps to prepare the 12-month energy data. It is not an official form of the Energy Commission and not a legal decision about the Act.</p>
+<div class="sign"><p>Prepared by</p><p>Checked by</p></div>
+{% endif %}
+</article>
+{% endblock %}

@@ -5,6 +5,8 @@
 <div class="head"><h1>{{ "Reports: " ~ folder_name if folder is not none else "Reports" }}</h1>
 <div class="next">{% if total %}<a class="button primary" href="/report?{{ span }}">{{ icon("Printer") }} Open report to print</a>{% elif counts.review or counts.ready %}<a class="button primary" href="/report?all=1&amp;{{ span }}">Open draft report to print</a>{% endif %}<a class="button second" href="/export.xlsx?{{ span }}">{{ icon("FileSpreadsheet") }} Download Excel</a><a class="button second" href="/export.xlsx?all=1&amp;{{ span }}">Excel with documents not approved</a></div></div>
 <form class="period" action="/reports"><label>From <input type="date" name="start" value="{{ start }}"></label><label>To <input type="date" name="end" value="{{ end }}"></label><button class="button second">Show</button>{% if start or end %}<a href="/reports">All dates</a>{% endif %}</form>
+{% if energy_bills %}<p><a href="/energy/report">{{ icon("Zap") }} 12-month energy report to print</a>, from the approved electricity, gas, steam and cooling bills.</p>{% endif %}
+<p><a href="/history">{{ icon("Clock") }} History of all documents</a>: what was read, corrected, approved or deleted, and when.</p>
 {% if undated %}<p class="note">{{ undated }} approved document{{ " has" if undated == 1 else "s have" }} no clear date and {{ "is" if undated == 1 else "are" }} left out of this period.</p>{% endif %}
 {% if total %}
 <p class="lead">{{ total }} approved document{{ "" if total == 1 else "s" }}{% for (name, currency), (count, amount) in grand.items() %}{{ ", " if loop.first else " and " }}<b>{{ currency }} {{ amount|money }}</b>{% endfor %} in total. You made {{ corrections }} correction{{ "" if corrections == 1 else "s" }}.</p>
@@ -17,7 +19,7 @@
 {% endfor %}
 </div>
 {% else %}<p class="empty">{% if start or end %}No approved documents are dated in this period.{% else %}{% if counts.review or counts.ready %}Nothing is approved yet, so there are no totals here. A draft report can already be opened above. <a href="/documents">Check and approve your {{ counts.review + counts.ready }} documents</a>{% else %}<a href="/upload">Add receipts</a>{% endif %}{% endif %}</p>{% endif %}
-<details class="panel bi"><summary>{{ icon("ChartNoAxesColumn") }} Use these receipts in Power BI</summary>
+<details class="panel bi"><summary>{{ icon("ChartNoAxesColumn") }} Use these documents in Power BI</summary>
 <ol><li>Open Power BI Desktop on this computer while HESB Lens is open.</li><li>Choose <b>Get data</b>, then <b>Web</b>, and paste this address:<br><input readonly value="http://{{ request.headers.host }}/power-bi.xlsx" aria-label="Address for Power BI" id="bi-address"></li><li>If it asks how to sign in, choose <b>Anonymous</b>.</li><li>Tick <b>DocumentsTable</b> and <b>ItemsTable</b>, then <b>Load</b>. The two belong together by “ID” and “Document ID”.</li></ol>
-<p class="quiet">Later, press Refresh in Power BI to get the newest approved receipts. It always has all folders, with a column “Folder” to choose from.</p></details>
+<p class="quiet">Later, press Refresh in Power BI to get the newest approved documents. It always has all folders, with a column “Folder” to choose from.</p></details>
 {% endblock %}

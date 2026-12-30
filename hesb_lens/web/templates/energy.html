@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% import "energy-parts.html" as parts %}
+{% block title %}Energy · HESB Lens{% endblock %}{% block crumb %}Energy{% endblock %}
+{% block main %}
+{% set there = e.months|length > 0 %}{% set per_area = buildings[0] if place is not none and buildings else none %}
+<div class="head"><div><h1>{{ "Energy: " ~ folder_name if folder is not none else "Energy" }}</h1>{% if there %}<p class="sub">{{ e.kinds|map(attribute="name")|join(", ") }}, {{ e.months[0].name }} to {{ e.months[-1].name }}, from {{ e.bills|length }} approved bill{{ "" if e.bills|length == 1 else "s" }}</p>{% endif %}</div>
+<div class="next">{% if there %}{% if e.have|length > 1 %}<form class="until" action="/energy"><label>12 months up to <select name="last">{% for m in e.have|reverse %}<option value="{{ m }}" {{ "selected" if m == e.last }}>{{ month_name(m) }}</option>{% endfor %}</select></label><button class="button second">Show</button></form>{% endif %}<a class="button second" href="/energy/report?last={{ e.last }}">{{ icon("Printer") }} Open report to print</a><a class="button second" href="/export.xlsx">{{ icon("FileSpreadsheet") }} Download Excel</a>{% endif %}<a class="button primary" href="/upload">{{ icon("Plus") }} Add bills</a></div></div>
+{% if waiting %}<p class="note">{{ waiting }} bill{{ " is" if waiting == 1 else "s are" }} not approved yet, so {{ "it is" if waiting == 1 else "they are" }} not counted here. <a href="/documents">Check and approve</a></p>{% endif %}
+{% if problem == 2 %}<p class="note bad" role="alert">The floor area was not a clear number, so it was not changed. Write it like 12500.</p>
+{% elif problem %}<p class="note bad" role="alert">One production figure was not a clear number, so that month was not changed. Write it like 1250 or 1250.5.</p>{% endif %}
+{{ parts.limits(limits) }}
+{% if there %}
+{% for w in e.unusual if not w.fine %}<form class="note odd" method="post" action="/checks/{{ w.id }}/fine"><span>{{ icon("TriangleAlert") }} {{ w.text }} <a href="/documents/{{ w.id }}">Open the bill</a></span><input type="hidden" name="warning" value="{{ w.kind }}"><input type="hidden" name="back" value="energy"><button class="plain">This is fine</button></form>{% endfor %}
+<div class="metrics">
+<div class="panel metric c1"><div>{{ icon("Zap") }}Electricity</div><b>{{ "{:,.0f}".format(e.kwh) }}</b><small>kWh</small></div>
+<div class="panel metric c2"><div>{{ icon("Layers") }}Energy</div><b>{{ "{:,.0f}".format(e.gj) }}</b><small>GJ{{ ", {:,.0f} of them from gas, steam and cooling".format(e.heat) if e.heat }}</small></div>
+<div class="panel metric c3"><div>{{ icon("ChartSpline") }}Carbon</div><b>{{ "{:,.1f}".format(e.co2) }}</b><small>tonnes of CO₂e{% for k in e.kinds if k.no_carbon %}{{ ", without " if loop.first else " and " }}{{ k.name|lower }}{% endfor %}</small></div>
+<div class="panel metric c4"><div>{{ icon("SlidersHorizontal") }}Energy per unit (SEC)</div><b>{{ e.sec|few if e.sec is not none else "–" }}</b><small>{% if e.sec is not none %}GJ per {{ unit or "unit" }}{{ ", " ~ e.sec_months ~ " of 12 months" if e.sec_months < 12 }}{% else %}Add production below{% endif %}</small></div>
+</div>
+<div class="charts">
+<div class="panel graph"><div class="row"><b>Energy by month</b><small>GJ</small></div>
+{{ parts.chart(e) }}{% if e.heat or e.unusual %}<p class="quiet keys">{{ parts.key(e) }}</p>{% endif %}</div>
+<div class="panel limit"><b>EECA 2024 limit</b>
+{{ parts.places(places, e.limit) }}
+{% if places|length < 2 %}<p class="small">{{ parts.limit(e) }}</p>{% endif %}
+<p class="small">The limit is for one place, so {{ "each folder has its own bar" if places|length > 1 else "keep the bills of each place in a folder of their own" }}.</p></div>
+</div>
+<div class="charts lower">
+<section class="panel perarea" id="building"><div class="row"><b>Energy per square metre</b><small>12 months</small></div>
+{% for b in buildings %}<div class="area">{% if place is none %}<b>{{ b.folder }}</b>{% endif %}<p class="big"><b>{{ "{:,.0f}".format(b.kwh) }}</b> kWh per m² {% if b.stars %}{{ parts.stars(b.stars) }}{% endif %}</p>
+<p class="small">{{ "{:.3f}".format(b.gj) }} GJ per m². {{ b.name }}, {{ "{:,f}".format(b.area) }} m², 12 months up to {{ b.until }}{% if b.found < 12 %}, {{ b.found }} of them with a bill{% endif %}.</p>
+<p class="small">{{ parts.stars_why(b) }}</p></div>{% else %}<p class="small">{% if place is none %}No folder has a floor area yet. Open the folder of a building to type it.{% else %}Type the floor area of the building to see how much energy one square metre needs.{% endif %}</p>{% endfor %}
+{% if place is not none %}<form method="post" action="/energy/building" autocomplete="off"><input type="hidden" name="last" value="{{ e.last }}"><label>Gross floor area, m² <input name="area" inputmode="decimal" value="{{ "{:f}".format(building.area) if building }}" placeholder="12500"></label><label>Kind of building <select name="kind">{% for k, name in kinds.items() %}<option value="{{ k }}" {{ "selected" if building and building.kind == k }}>{{ name }}</option>{% endfor %}</select></label><button class="button second">Save</button></form>
+<p class="small">Without car parks, and without stairs and lifts above the ground floor.</p>{% endif %}</section>
+<section class="panel perarea"><div class="row"><b>Energy-saving measures</b><small>In a year</small></div>
+{% if saving.rows %}{% for name, t in (("Planned", saving.todo), ("Completed", saving.done)) if t.count %}<div class="area"><b>{{ name }}: {{ t.count }}</b><p class="big"><b>{{ saving.currency }} {{ "{:,.0f}".format(t.money) }}</b> saved{{ " (est.)" if t.estimated }}</p><p class="small">{{ "{:,.0f}".format(t.gj) }} GJ and {{ "{:,.1f}".format(t.co2) }} tCO₂e a year. Cost {{ saving.currency }} {{ "{:,.0f}".format(t.cost) }}{% if t.payback is not none %}, paid back {{ "in " if t.payback }}{{ t.payback|years|lower }}{% endif %}.</p></div>{% endfor %}
+{% else %}<p class="small">Write down what could save energy, such as LED lamps or a better chiller setting. HESB Lens adds the energy, money and payback.</p>{% endif %}
+<p><a class="button second" href="/energy/measures">{{ icon("ListChecks") }} {{ "Open the list" if saving.rows else "Add a measure" }}</a></p></section>
+</div>
+{% if not e.full or e.problems %}<section class="panel gaps"><h2>To check</h2><ul>
+{% for a in e.accounts if a.missing %}<li>{{ a.kind }}, account {{ a.account or "without a number" }}: no bill for {{ a.missing|join(", ") }}.</li>{% endfor %}
+{% for text, doc in e.problems %}<li><a href="/documents/{{ doc }}">Document {{ doc }}</a> {{ text }}</li>{% endfor %}</ul></section>{% endif %}
+<form method="post" action="/energy/production" id="months" autocomplete="off"><input type="hidden" name="last" value="{{ e.last }}">
+<div class="row made"><h2>Month by month</h2><label>What is made, or the unit <input name="unit" value="{{ unit }}" maxlength="30" placeholder="tonne, car, meal"></label></div>
+<div class="panel scroll"><table class="list"><thead><tr><th>Month</th><th class="num">kWh</th>{% if e.heat %}<th class="num">Thermal GJ</th>{% endif %}<th class="num">{{ "All GJ" if e.heat else "GJ" }}</th><th class="num">tCO₂e</th><th class="num">Highest kW</th><th class="num">Charges ({{ e.currencies|join(", ") }})</th>{% if per_area %}<th class="num">kWh/m²</th>{% endif %}<th class="num">Production</th><th class="num">SEC</th><th>Bills</th></tr></thead><tbody>
+{% for m in e.months %}<tr><td>{{ m.name }}</td>{% if m.bills %}<td class="num">{{ "{:,.0f}".format(m.kwh) }}</td>{% if e.heat %}<td class="num">{{ m.heat|two }}</td>{% endif %}<td class="num">{{ m.gj|two }}</td><td class="num">{{ m.co2|two }}</td><td class="num">{{ "{:,.0f}".format(m.demand) if m.demand is not none }}</td><td class="num">{{ m.cost|money }}</td>{% else %}<td colspan="{{ 6 if e.heat else 5 }}" class="quiet">No bill</td>{% endif %}{% if per_area %}<td class="num">{{ "{:,.1f}".format(per_area.months[m.key]) if m.key in per_area.months }}</td>{% endif %}
+<td class="num"><input type="hidden" name="month" value="{{ m.key }}"><input class="amount" name="quantity" inputmode="decimal" value="{{ m.made if m.made is not none }}" aria-label="Production in {{ m.name }}"></td><td class="num">{{ m.sec|few }}</td>
+<td>{% for b in m.bills %}<a href="/documents/{{ b.id }}" title="{{ b.start|string|day }} to {{ b.end|string|day }}">{{ b.id }}</a>{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th>12 months</th><th class="num">{{ "{:,.0f}".format(e.kwh) }}</th>{% if e.heat %}<th class="num">{{ e.heat|two }}</th>{% endif %}<th class="num">{{ e.gj|two }}</th><th class="num">{{ e.co2|two }}</th><th></th><th class="num">{{ e.cost|money }}</th>{% if per_area %}<th class="num">{{ "{:,.1f}".format(per_area.kwh) }}</th>{% endif %}<th></th><th class="num">{{ e.sec|few }}</th><th></th></tr></tfoot></table></div>
+<div class="next"><button class="button primary">Save production</button></div></form>
+<details class="panel bi"><summary>{{ icon("CircleQuestionMark") }} How these figures are made</summary>
+<ul>{{ parts.rules(e, tip=True) }}<li>Energy per square metre: all energy of the 12 months divided by the gross floor area. Stars of offices: GP/ST/No.48/2024 (Pind. 1/2026). They are a help, not an official label.</li></ul></details>
+{% else %}
+<p class="empty">{% if e.problems %}{{ e.problems|length }} approved bill{{ " has" if e.problems|length == 1 else "s have" }} no clear energy use or billing period: {% for text, doc in e.problems %}<a href="/documents/{{ doc }}">document {{ doc }}</a>{{ ", " if not loop.last }}{% endfor %}.{% else %}Add electricity, gas, steam or chilled water bills and approve them. This page then shows 12 months of energy, the carbon, and the energy for each unit made. <a href="/upload">Add bills</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

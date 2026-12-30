@@ -92,7 +92,7 @@ def test_loading_early_uses_the_same_memory_settings(settings, ollama):
     assert load["model"] == ask["model"] and "prompt" not in load
 
 
-def test_repaired_answers_always_need_review(settings, ollama, monkeypatch):
+def test_a_repaired_answer_shows_why_and_needs_review_unless_only_the_company_ending_changed(settings, ollama, monkeypatch):
     from conftest import lines
     from hesb_lens import ocr, pipeline
     page = lines("KEDAI CONTOH SUN BHD", "DATE 02/12/2026", "Subtotal 43.12", "SST (6%) 2.59", "SERVICE CHARGE (10%) 4.01", "Total 49.72")
@@ -100,7 +100,8 @@ def test_repaired_answers_always_need_review(settings, ollama, monkeypatch):
     monkeypatch.setattr(pipeline.ingest, "pages", lambda *a: ([(PAGE, None)], 1))
     ollama.replies = [RECEIPT | {"seller": "KEDAI CONTOH SUN BHD", "tax": 6.60, "subtotal": 43.12, "total": 49.72, "items": []}]
     fields = pipeline.read_document("a.png", b"", settings, LocalAI(settings))["fields"]
-    assert (fields["seller"]["value"], fields["seller"]["status"], fields["seller"]["proposed"]) == ("KEDAI CONTOH SDN BHD", "Needs review", "KEDAI CONTOH SUN BHD")
+    assert (fields["seller"]["value"], fields["seller"]["status"], fields["seller"]["proposed"]) == ("KEDAI CONTOH SDN BHD", "Verified", "KEDAI CONTOH SUN BHD")
+    assert "SUN BHD" in fields["seller"]["reason"]
     assert (fields["tax"]["value"], fields["tax"]["status"]) == ("2.59", "Needs review") and "service charge" in fields["tax"]["reason"]
     assert fields["total"]["status"] == "Verified"
 
@@ -219,3 +220,36 @@ def test_a_wrong_letter_that_only_the_enlarged_reading_shows_is_not_believed(set
     ollama.replies = [first, CAFE | {"address": CAFE["address"].replace("LORONG", "LORUNG")}]
     address = read_document("cafe.jpg", (SAMPLES / "cafe-photo.jpg").read_bytes(), settings, LocalAI(settings))["fields"]["address"]
     assert "LORUNG" not in address["value"]
+
+
+def test_the_faster_build_is_used_only_when_it_is_installed(settings, ollama):
+    settings.fast_model, settings.draft_tokens = "fast-build", 6
+    ollama.replies = [RECEIPT]
+    ai = LocalAI(settings)
+    ai.load()
+    ai.read_page(PAGE)
+    assert ai.status()["model"] == ollama.requests[-1]["model"] == "qwen3.5:4b"
+    assert "draft_num_predict" not in ollama.requests[-1]["options"]
+    ollama.models.append("fast-build:latest")
+    ai = LocalAI(settings)
+    ai.load()
+    ai.try_out(PAGE)
+    ai.read_page(PAGE)
+    ai.unload()
+    asked = [ollama.loads[1], *ollama.requests[-2:]]
+    assert {a["model"] for a in asked} == {"fast-build"} == {ollama.loads[-1]["model"]}
+    # Other values would make Ollama load the model a second time.
+    assert {(a["options"]["num_ctx"], a["options"]["draft_num_predict"]) for a in asked} == {(settings.context_tokens, 6)}
+
+
+def test_a_faster_build_that_was_removed_gives_way_to_the_usual_model(settings, ollama):
+    settings.fast_model = "fast-build"
+    ollama.models.append("fast-build")
+    ollama.replies = [404, RECEIPT]
+    ai = LocalAI(settings)
+    assert ai.status()["model"] == "fast-build"
+    ollama.models.remove("fast-build")
+    with pytest.raises(AIUnavailable, match="fast-build"):
+        ai.read_page(PAGE)
+    ai.read_page(PAGE)
+    assert ollama.requests[-1]["model"] == "qwen3.5:4b"

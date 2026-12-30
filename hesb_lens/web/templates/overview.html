@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Overview · HESB Lens{% endblock %}{% block crumb %}Overview{% endblock %}
 {% block main %}
-<div class="head"><h1>{{ folder_name if folder is not none else "Overview" }}</h1><a class="button primary" href="/upload">{{ icon("Plus") }} Add receipts</a></div>
+<div class="head"><h1>{{ folder_name if folder is not none else "Overview" }}</h1><a class="button primary" href="/upload">{{ icon("Plus") }} Add bills or receipts</a></div>
+{% if backup.level == "off" and d.read %}<p class="note">Your bills are only on this computer. If it breaks, they are gone. <a href="/backup">Choose a place for a backup</a></p>{% endif %}
 <div class="view">{{ shell.dashboard(d) }}</div>
 {% endblock %}

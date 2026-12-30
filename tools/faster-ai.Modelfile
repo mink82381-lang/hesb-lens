@@ -1,0 +1,9 @@
+# The same AI (Qwen3.5 4B) in a build that guesses several word pieces ahead. Used by FASTER-AI.cmd.
+FROM hf.co/unsloth/Qwen3.5-4B-MTP-GGUF:Q4_K_M
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER presence_penalty 1.5
+PARAMETER temperature 1
+PARAMETER top_k 20
+PARAMETER top_p 0.95

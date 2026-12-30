@@ -2,7 +2,7 @@
 import io
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from openpyxl import Workbook
@@ -10,11 +10,11 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-from .db import Store
+from . import energy, history
+from .db import TYPES, Store
 from .pipeline import DATES, LABELS, MONEY_FIELDS
 from .understand import group_totals, summary
 
-TYPES = {"receipt": "Receipt", "invoice": "Invoice", "utility_bill": "Utility bill"}
 STATE_NAMES = {"queued": "Waiting", "reading": "Reading", "review": "Needs review", "ready": "Ready to approve",
                "approved": "Approved", "failed": "Could not read"}
 NO_FOLDER = "No folder"
@@ -23,7 +23,7 @@ HEAD = PatternFill("solid", fgColor="1F3A3A")
 FILLS = {"Needs review": PatternFill("solid", fgColor="FCE9C4"), "Not found": PatternFill("solid", fgColor="E8E8E4"),
          "Verified": PatternFill("solid", fgColor="D5EDDD"), "Confirmed": PatternFill("solid", fgColor="D5EDDD")}
 MAIN = ("seller", "address", "date", "number", "subtotal", "tax", "total")
-BILL = ("account_number", "period_start", "period_end", "usage_kwh", "previous_balance", "current_charges", "due_date")
+BILL = ("account_number", "tariff", "period_start", "period_end", "usage_kwh", "thermal_usage", "maximum_demand", "previous_balance", "current_charges", "due_date")
 
 
 def typed(name: str, value: str):
@@ -35,7 +35,7 @@ def typed(name: str, value: str):
             return date.fromisoformat(value)
         except ValueError:
             return value
-    if name in MONEY_FIELDS or name in ("usage_kwh", "quantity", "unit_price", "amount"):
+    if name in MONEY_FIELDS or name in ("usage_kwh", "maximum_demand", "quantity", "unit_price", "amount"):
         try:
             number = Decimal(value)
             return number if number.is_finite() else value
@@ -136,7 +136,83 @@ def load(store: Store, only_approved: bool, folder: int | None = None) -> list[d
     return [store.document(i) for i in ids]
 
 
-def build(store: Store, only_approved: bool = True, start: str = "", end: str = "", folder: int | None = None) -> bytes:
+def _energy(wb, store: Store, docs: list[dict], grid: str, folder: int | None) -> None:
+    """Two sheets: twelve months together, and every bill behind them. The same figures as on the Energy page."""
+    made, unit = store.production(folder)
+    e = energy.report(docs, grid, made)
+    if not e["months"]:
+        return
+    ws = _sheet(wb, "Energy by month", ["Month", "Electricity (kWh)", "Gas, steam and cooling (GJ)", "All energy (GJ)", "Carbon (tCO2e)", "Charges", "Highest demand (kW)", f"Production ({unit})" if unit else "Production",
+                                        f"SEC (GJ per {unit})" if unit else "SEC (GJ per unit)", "Bills (document ID)"], [16, 18, 26, 16, 16, 16, 20, 22, 24, 24])
+    rows = [*e["months"], {**e, "name": "12 months", "bills": e["bills"], "demand": None, "made": sum((m["made"] for m in e["months"] if m["sec"] is not None), Decimal(0)) or None}]
+    for r, m in enumerate(rows, 2):
+        there = bool(m["bills"])
+        for c, (value, shape) in enumerate(((m["name"], ""), (m["kwh"] if there else None, "#,##0"), (m["heat"] if there else None, "#,##0.00"), (m["gj"] if there else None, "#,##0.00"), (m["co2"] if there else None, "#,##0.00"),
+                                            (m["cost"] if there else None, "#,##0.00"), (m["demand"], "#,##0.##"), (m["made"], "#,##0.##"), (m["sec"], "0.000000"),
+                                            (", ".join(str(b["id"]) for b in m["bills"]) if r < len(rows) + 1 else f"{e['found']} of 12 months have a bill", "")), 1):
+            cell = _put(ws, r, c, value, bold=r == len(rows) + 1)
+            if shape:
+                cell.number_format = shape
+    r = len(rows) + 3
+    for text in (f"1 kWh = {energy.GJ_PER_KWH} GJ (GP/ST/No.44/2024, Pind. 1/2026, Appendix A).",
+                 f"Carbon: grid emission factor of {e['grid']}, Energy Commission, 2022-2024 (provisional). A later year uses the factor of 2024.",
+                 *(f"{k['name']}: 1 {k['unit']} = {k['factor']} GJ (same Appendix A)" + (f"; {k['carbon']} tCO2e for each GJ (SEDG guide)." if k["carbon"] else "; no published carbon factor was found, so its carbon is not included.")
+                   for k in e["kinds"] if k["name"] != "Electricity"),
+                 "SEC of 12 months = the energy of the months that have a production figure / their production.",
+                 *(f"Document {doc_id} {problem}" for problem, doc_id in e["problems"]),
+                 *(f"Document {w['id']}: {w['text']}" for w in e["unusual"])):
+        _put(ws, r, 1, text).alignment = Alignment(wrap_text=False)
+        r += 1
+    ws = _sheet(wb, "Energy by bill", ["Document ID", "Month", "Supplier", "Account number", "Tariff", "Bill number", "Period start", "Period end", "Days", "Energy type", "Quantity", "Unit", "GJ per unit", "Energy (GJ)",
+                                       "Grid factor (tCO2e/MWh)", "Factor of year", "Carbon (tCO2e)", "Charges", "Currency",
+                                       "Normal for as many days", "Above or below normal"], [12, 12, 34, 20, 24, 20, 13, 13, 8, 16, 14, 10, 13, 14, 24, 14, 16, 16, 10, 24, 22])
+    for r, b in enumerate(sorted(e["bills"], key=lambda b: (b["month"], b["id"])), 2):
+        for c, value in enumerate((b["id"], b["month"], b["seller"], b["account"], b["tariff"], b["number"], b["start"], b["end"], (b["end"] - b["start"]).days + 1, b["kind"], b["use"], b["unit"], b["gj_factor"],
+                                   b["gj"], b["factor"], b["factor_year"], b["co2"], b["cost"], b["currency"], b["normal"], b["change"]), 1):
+            cell = _put(ws, r, c, value)
+            if c in (11, 14, 17, 18, 20):
+                cell.number_format = "#,##0.##" if c in (11, 20) else "#,##0.00"
+            elif c == 21:
+                cell.number_format = "+0%;-0%;0%"
+                if b["change"] is not None and abs(b["change"]) >= energy.JUMP:
+                    cell.fill = FILLS["Needs review"]
+    _table(ws, "Energy")
+
+
+def _places(wb, store: Store, grid: str, folder: int | None, currency: str) -> None:
+    """Energy for each square metre of every building, and the energy-saving measures. The newest twelve months of approved bills, as on the Energy page."""
+    if found := store.intensities(folder, grid):
+        ws = _sheet(wb, "Buildings", ["Folder", "Building", "Gross floor area (m2)", "12 months up to", "Months with a bill", "GJ per m2", "kWh per m2", "Stars"], [28, 42, 22, 18, 20, 14, 14, 22])
+        for r, b in enumerate(found, 2):
+            for c, value in enumerate((b["folder"], b["name"], b["area"], b["until"], b["found"], b["gj"], b["kwh"], b["stars"] or ("No table for this kind" if b["kind"] == "other" else "Months are missing")), 1):
+                _put(ws, r, c, value).number_format = {3: "#,##0.##", 6: "0.000", 7: "#,##0.0"}.get(c, "General")
+        _put(ws, len(found) + 3, 1, "Energy of 12 months / gross floor area. Stars of office buildings: GP/ST/No.48/2024 (Pind. 1/2026). This is not an official label.").alignment = Alignment(wrap_text=False)
+    if rows := store.savings(folder, grid, currency)["rows"]:
+        ws = _sheet(wb, "Saving measures", ["Folder", "Category", "Type", "Description", "Status", f"Investment cost ({currency})", "Energy saved in a year", "Unit", "Yearly saving (GJ)", f"Yearly saving ({currency})", "Money saving is", "Simple payback (years)",
+                                            "Carbon saved in a year (tCO2e)", "Energy saving is", "Completed", "Why rejected", "Last changed"], [24, 14, 26, 50, 13, 22, 22, 9, 18, 20, 26, 22, 28, 18, 13, 40, 20])
+        for r, m in enumerate(rows, 2):
+            for c, value in enumerate((m["folder"] or NO_FOLDER, m["category"], m["type"], m["description"], m["status"], m["cost"], m["quantity"], m["unit"] if m["quantity"] is not None else None, m["gj"], m["money"],
+                                       "Estimated from the bills" if m["estimated"] else "Typed" if m["money"] is not None else None, m["payback"], m["co2"], "Measured" if m["measured"] else "Expected",
+                                       m["completed"], m["reason"], datetime.fromisoformat(m["changed_at"])), 1):
+                _put(ws, r, c, value).number_format = {6: "#,##0.00", 7: "#,##0.##", 9: "#,##0.00", 10: "#,##0.00", 12: "0.0", 13: "#,##0.00", 17: "dd/mm/yyyy hh:mm"}.get(c, "General")
+        _table(ws, "Savings")
+
+
+def _history(wb, events: list[list[dict]]) -> None:
+    """Every step of every document. The first row of a step says what happened, the rows below it which values it touched."""
+    ws = _sheet(wb, "History", ["Document ID", "File", "When", "By", "Step", "Field", "Before", "After", "Note"], [12, 32, 19, 13, 24, 26, 40, 40, 60])
+    r = 2
+    for e in (e for some in events for e in some):
+        for x in (e, *e["rows"]):
+            for c, value in enumerate((e["document_id"], e["file"] or "Name removed", datetime.fromisoformat(e["at"]), e["who"], e["title"], x["what"], x["before"], x["after"], "" if x is e and e["step"] == "added" else x["note"]), 1):
+                cell = _put(ws, r, c, value, bold=x is e and c == 5)
+                if c == 3:
+                    cell.number_format = "dd/mm/yyyy hh:mm:ss"
+            r += 1
+    _table(ws, "History")
+
+
+def build(store: Store, only_approved: bool = True, start: str = "", end: str = "", folder: int | None = None, grid: str = "Peninsular Malaysia", currency: str = "MYR") -> bytes:
     docs, undated = in_period(load(store, only_approved, folder), start, end)
     wb = Workbook()
     ws = wb.active
@@ -200,16 +276,19 @@ def build(store: Store, only_approved: bool = True, start: str = "", end: str = 
     bills = [d for d in docs if d["doc_type"] == "utility_bill"]
     if bills:
         ws = _sheet(wb, "Utility bills", ["Document ID", "Seller", *(LABELS[f] for f in BILL), "Total", "Cost per kWh"],
-                    [12, 34, 20, 13, 13, 18, 17, 16, 13, 12, 14])
+                    [12, 34, 20, 24, 13, 13, 18, 26, 20, 17, 16, 13, 12, 14])
         for r, d in enumerate(bills, 2):
             value = lambda k: typed(k, d["fields"].get(k, {}).get("value", ""))
             _put(ws, r, 1, d["id"]), _put(ws, r, 2, value("seller"))
             for c, name in enumerate(BILL, 3):
                 _put(ws, r, c, value(name), money=name in MONEY_FIELDS)
-            _put(ws, r, 10, value("total"), money=True)
+            _put(ws, r, 3 + len(BILL), value("total"), money=True)
             charges, used = value("current_charges"), value("usage_kwh")
             if isinstance(charges, Decimal) and isinstance(used, Decimal) and used > 0:
-                ws.cell(r, 11, round(charges / used, 4)).number_format = "0.0000"
+                ws.cell(r, 4 + len(BILL), round(charges / used, 4)).number_format = "0.0000"
+
+        _energy(wb, store, docs, grid, folder)
+    _places(wb, store, grid, folder, currency)
 
     ws = _sheet(wb, "Corrections", ["Document ID", "Field", "Before", "After", "When"], [12, 20, 44, 44, 20])
     r = 2
@@ -218,6 +297,7 @@ def build(store: Store, only_approved: bool = True, start: str = "", end: str = 
             for c, value in enumerate((d["id"], x["what"], x["before"], x["after"], x["at"].replace("T", " ")), 1):
                 _put(ws, r, c, value)
             r += 1
+    _history(wb, [*(d["history"] for d in docs), *store.deleted(folder)])
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()

@@ -1,0 +1,5 @@
+{# One step in the history of a document, on its page, on the History page and in print. #}
+{% macro value(text) %}{{ text|day if text else "empty" }}{% endmacro %}
+{% macro change(x) %}<b>{{ x.what }}</b>: {% if x.before and x.after %}{{ value(x.before) }} changed to {{ value(x.after) }}{% elif x.before %}{{ value(x.before) }} removed{% else %}{{ value(x.after) }}{% endif %}{% if x.note %} <small>{{ x.note }}</small>{% endif %}{% endmacro %}
+{% macro rows(e, open=False) %}{% if e.rows|length > 3 and not open %}<details><summary>{{ e.rows|length }} values</summary><ul>{% for x in e.rows %}<li>{{ change(x) }}</li>{% endfor %}</ul></details>{% elif e.rows %}<ul>{% for x in e.rows %}<li>{{ change(x) }}</li>{% endfor %}</ul>{% endif %}{% endmacro %}
+{% macro line(e, open=False) %}<time>{{ e.at|moment }}</time><div><b>{{ e.title }}</b> <small>{{ "by a person" if e.who == "Person" else "by HESB Lens" }}</small>{% if e.note and e.step != "added" %}<p>{{ e.note }}</p>{% endif %}{{ rows(e, open) }}</div>{% endmacro %}

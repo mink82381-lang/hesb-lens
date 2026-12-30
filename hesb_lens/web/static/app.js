@@ -50,6 +50,22 @@ if ($("phone")) {
   fetch("/status").then((r) => r.json()).then((s) => s.phone.on && !phoneOpen && showPhone(s.phone.received)).catch(() => {});
 }
 
+/* ---- Backup ---- */
+function watchBackup(b) {
+  const note = $("saving"), panel = $("backup-state");
+  if (note && !b.restore) { note.hidden = b.level !== "bad"; if (note.querySelector("span")) note.querySelector("span").textContent = b.problem; }
+  if (!panel) return;
+  if (b.working) $("backup-working").textContent = `${b.working}. Leave the drive plugged in.`;
+  const now = [b.level, b.problem, b.here, !!b.working, b.last && b.last.at].join("|");
+  if (panel.dataset.now && panel.dataset.now !== now && !document.activeElement?.closest(".places")) return location.reload();
+  panel.dataset.now = now;
+}
+for (const f of document.querySelectorAll("form[data-restore]")) f.onsubmit = (e) => {
+  const button = f.querySelector("button");
+  if (button.className !== "danger") { e.preventDefault(); button.className = "danger"; button.textContent = "Yes, bring this one back"; f.querySelector("small").hidden = false; return; }
+  button.disabled = true; button.textContent = "Checking every file…";
+};
+
 /* ---- AI state and reading progress ---- */
 let edited = false, sessionTotal = 0, wasBusy = false, timer = 0;
 async function poll() {
@@ -75,12 +91,12 @@ async function poll() {
     if (wasBusy && !waiting && !$("trial")) return location.assign("/documents");
   }
   if (!$("progress") && waiting) $("ai").textContent = `Reading, ${waiting} left`;
-  if (wasBusy && !waiting && document.querySelector(".work .metrics, .work .list") && !$("print")) return location.reload();
+  if (wasBusy && !waiting && document.querySelector(".work .metrics, .work .list") && !$("print") && !$("measure")) return location.reload();
   const w = $("waiting");
   if (w && !waiting && !wasBusy) return location.reload();
   if (w && w.dataset.seen && w.dataset.seen !== String(s.now && s.now.id) && w.dataset.seen === w.dataset.id) return location.reload();
   if (w && s.now) w.dataset.seen = s.now.id;
-  if (w && s.now && String(s.now.id) === w.dataset.id) w.textContent = `${s.starting ? "The AI is still starting, so this receipt takes longer" : s.now.step}. This page updates by itself.`;
+  if (w && s.now && String(s.now.id) === w.dataset.id) w.textContent = `${s.starting ? "The AI is still starting, so this document takes longer" : s.now.step}. This page updates by itself.`;
   if ($("early")) {
     const seen = s.first[$("waiting").dataset.id];
     $("early").hidden = seen === undefined;
@@ -100,8 +116,8 @@ async function poll() {
   if (!waiting && s.explaining && (s.without_ai || s.ai.ready)) $("ai").textContent += `. Explaining ${s.explaining} document${s.explaining === 1 ? "" : "s"}`;
   wasBusy = waiting > 0;
   if ($("trial")) refreshTrial(`${s.counts.queued} ${s.now ? s.now.id : ""} ${s.second} ${Object.values(s.counts)}`);
-  watchPhone(s.phone);
-  timer = setTimeout(poll, phoneOpen ? 700 : waiting ? 500 : s.starting || s.phone.on ? 1500 : watched || s.second ? 1200 : 6000);
+  watchPhone(s.phone); watchBackup(s.backup);
+  timer = setTimeout(poll, phoneOpen ? 700 : waiting ? 500 : s.starting || s.phone.on || (s.backup.working && $("backup-state")) ? 1500 : watched || s.second ? 1200 : 6000);
 }
 poll();
 if ($("no-ai")) $("no-ai").onclick = async () => { const f = new FormData(); f.set("use", "off"); await post("/ai", f); poll(); };
@@ -163,7 +179,7 @@ if (drop) {
       if (!response.ok) throw new Error();
       const r = await response.json();
       if (r.open && !$("trial")) return location.assign(`/documents/${r.open}`);  // one receipt: watch it being read
-      box.textContent = `${r.added} receipt${r.added === 1 ? "" : "s"} added.` + (r.skipped.length ? ` ${r.skipped.length} skipped:` : "");
+      box.textContent = `${r.added} document${r.added === 1 ? "" : "s"} added.` + (r.skipped.length ? ` ${r.skipped.length} skipped:` : "");
       if (r.skipped.length) {
         const list = document.createElement("ul");
         for (const x of r.skipped) { const li = document.createElement("li"); li.textContent = `${x.name}: ${x.reason} `;
@@ -181,7 +197,7 @@ if (drop) {
 if ($("moving")) {
   const boxes = [...document.querySelectorAll("input[name=doc]")];
   const count = () => { const n = boxes.filter((b) => b.checked).length; $("moving").hidden = !n; $("pick-all").checked = n === boxes.length;
-    $("moving").firstElementChild.textContent = `Put ${n} receipt${n === 1 ? "" : "s"} into`; };
+    $("moving").firstElementChild.textContent = `Put ${n} document${n === 1 ? "" : "s"} into`; };
   $("pick-all").onchange = () => { boxes.forEach((b) => (b.checked = $("pick-all").checked)); count(); };
   boxes.forEach((b) => (b.onchange = count)); count();
 }
@@ -230,7 +246,7 @@ if (form) {
   form.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.target.tagName === "BUTTON") return;
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); form.requestSubmit(form.querySelector("[value=approve]")); }
-    else if (e.target.tagName === "INPUT") e.preventDefault();  // Enter alone must not approve by accident
+    else if (["INPUT", "TEXTAREA"].includes(e.target.tagName)) e.preventDefault();  // Enter alone must not approve by accident
   });
   /* The first click on Approve lists what nobody has looked at yet. The second click approves. */
   let warned = "";
@@ -276,7 +292,7 @@ if (form) {
     const left = doubtful().filter((x) => !x.dataset.seen).length;
     $("start-check").hidden = !left; $("start-check").querySelector("span").textContent = word(left);
     if (done) {
-      $("unchecked").hidden = false; $("unchecked").textContent = "You have looked at every doubtful answer. Approve the receipt when you are ready.";
+      $("unchecked").hidden = false; $("unchecked").textContent = "You have looked at every doubtful answer. Approve it when you are ready.";
       form.querySelector("[value=approve]").focus(); $("unchecked").scrollIntoView({ block: "center" });
     }
   };
@@ -344,4 +360,22 @@ if ($("new-rule")) {
     value.placeholder = { most: "50", words: "cigarettes, beer", age: "60" }[kind.value] || "";
     value.closest("label").querySelector("span").textContent = { most: "Amount", words: "Items, with commas between them", age: "Days" }[kind.value] || "Value";
   })();
+}
+
+/* energy-saving measures: only the questions that belong to the status, and a second press before one is deleted */
+if ($("measure")) {
+  const status = $("measure").elements.status;
+  (status.onchange = () => {
+    for (const x of $("measure").querySelectorAll("[data-for]")) {
+      x.hidden = x.dataset.for !== status.value;
+      if (x.querySelector("input:not([type=checkbox])")) x.querySelector("input").required = !x.hidden;
+    }
+  })();
+  for (const f of document.querySelectorAll("form[data-ask]")) f.onsubmit = (e) => {
+    const button = f.querySelector("button");
+    if (button.className === "danger") return;
+    e.preventDefault();
+    button.className = "danger";
+    button.textContent = "Delete";
+  };
 }

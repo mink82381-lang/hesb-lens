@@ -1,9 +1,10 @@
 {# The parts of the workspace that the front page and the working pages share. #}
+{% import "energy-parts.html" as energy_parts %}
 {% macro brand() %}<a class="brand" href="/"><img src="/static/mark.svg" alt="">HESB Lens</a>{% endmacro %}
 {% macro side(here, state="", status=False) %}
 <aside>{{ brand() }}<small>Workspace</small>
 <nav aria-label="Main">
-{% for url, name, glyph, pages in (("/overview", "Overview", "LayoutDashboard", ("overview.html",)), ("/upload", "Add receipts", "Upload", ("upload.html",)), ("/documents", "Receipts", "ReceiptText", ("documents.html", "document.html")), ("/ask", "Ask", "Sparkles", ("ask.html",)), ("/checks", "Checks", "ShieldCheck", ("checks.html",)), ("/reports", "Reports", "ChartNoAxesColumn", ("reports.html", "report.html")), ("/live-test", "Live test", "ListChecks", ("live-test.html", "live-test-result.html")), ("/settings", "Settings", "Settings", ("settings.html",))) %}
+{% for url, name, glyph, pages in (("/overview", "Overview", "LayoutDashboard", ("overview.html",)), ("/energy", "Energy", "Zap", ("energy.html", "energy-report.html", "measures.html")), ("/upload", "Add bills or receipts", "Upload", ("upload.html",)), ("/documents", "Documents", "Files", ("documents.html", "document.html")), ("/ask", "Ask", "Sparkles", ("ask.html",)), ("/checks", "Checks", "ShieldCheck", ("checks.html",)), ("/reports", "Reports", "ChartNoAxesColumn", ("reports.html", "report.html", "history.html")), ("/live-test", "Live test", "ListChecks", ("live-test.html", "live-test-result.html")), ("/backup", "Backup", "HardDrive", ("backup.html",)), ("/settings", "Settings", "Settings", ("settings.html",))) %}
 <a href="{{ url }}" {% if here in pages and not state %}aria-current="page"{% endif %}>{{ icon(glyph) }}{{ name }}</a>
 {% endfor %}
 </nav>
@@ -14,8 +15,8 @@
 {% endfor %}{% if loose %}<a href="/folders/0/open" {% if folder == 0 %}aria-current="true"{% endif %}>{{ icon("Folder") }}<span>No folder</span><b>{{ loose }}</b></a>{% endif %}{% endif %}
 <a href="/folders" {% if here == "folders.html" %}aria-current="page"{% endif %}>{{ icon("Settings" if folders else "Plus") }}{{ "Manage folders" if folders else "New folder" }}</a>
 </nav></div>
-<small>{{ "Receipts here" if folder is not none else "Your receipts" }}</small>
-<nav aria-label="Your receipts">
+<small>{{ "Documents here" if folder is not none else "Your documents" }}</small>
+<nav aria-label="Your documents">
 {% for key, colour in (("review", "c4"), ("ready", "c2"), ("approved", "c3")) %}
 <a href="/documents?state={{ key }}" {% if state == key %}aria-current="page"{% endif %}><i class="{{ colour }}"></i>{{ state_names[key] }}<b>{{ counts[key] }}</b></a>
 {% endfor %}
@@ -23,38 +24,48 @@
 {% endmacro %}
 {% macro top(crumb, q="") %}
 <div class="topbar"><span>{{ icon("PanelLeft") }} {% if folders %}<a href="/folders">{{ folder_name }}</a>{% else %}Workspace{% endif %} {{ icon("ChevronRight") }} <b>{{ crumb }}</b></span>
-<form class="search" action="/documents" role="search">{{ icon("Search") }}<input type="search" name="q" value="{{ q }}" placeholder="Shop, item or amount" aria-label="Search receipts"><kbd>Ctrl K</kbd></form>
+<form class="search" action="/documents" role="search">{{ icon("Search") }}<input type="search" name="q" value="{{ q }}" placeholder="Name, item or amount" aria-label="Search documents"><kbd>Ctrl K</kbd></form>
 <a class="bell {{ 'new' if counts.review }}" href="/documents?state=review" aria-label="{{ counts.review }} to check" title="{{ counts.review }} to check">{{ icon("Bell") }}</a></div>
 {% endmacro %}
 {% macro dashboard(d) %}
+{% set there = d.e.months|length > 0 %}{% set spent = d.currency ~ " " ~ ("{:,.0f}".format(d.spent) if d.spent >= 100000 else d.spent|money) %}
 <div class="metrics">
-{% for label, value, glyph, colour, url in (("Receipts", d.read, "ReceiptText", "c1", "/documents"), ("To check", counts.review, "Eye", "c4", "/documents?state=review"), ("Approved", counts.approved, "CircleCheck", "c3", "/documents?state=approved"), ("Approved spending", d.currency ~ " " ~ d.spent|money, "Wallet", "c2", "/reports")) %}
-<a class="panel metric {{ colour }}" href="{{ url }}"><div>{{ icon(glyph) }}{{ label }}</div><b>{{ value }}</b></a>
+{% for label, value, unit, glyph, colour, url in ((("Electricity" if d.e.kwh else "Energy", "{:,.0f}".format(d.e.kwh or d.e.gj), "kWh in 12 months" if d.e.kwh else "GJ in 12 months", "Zap", "c1", "/energy"), ("Carbon", "{:,.1f}".format(d.e.co2), "tonnes of CO₂e" ~ (", without " ~ d.e.kinds|selectattr("no_carbon")|map(attribute="name")|join(" and ")|lower if d.e.kinds|selectattr("no_carbon")|list else ""), "ChartSpline", "c3", "/energy"), ("To check", counts.review, "document" ~ ("" if counts.review == 1 else "s"), "Eye", "c4", "/documents?state=review"), ("Spending", spent, "approved documents", "Wallet", "c2", "/reports")) if there else (("Documents", d.read, "", "Files", "c1", "/documents"), ("To check", counts.review, "", "Eye", "c4", "/documents?state=review"), ("Approved", counts.approved, "", "CircleCheck", "c3", "/documents?state=approved"), ("Approved spending", spent, "", "Wallet", "c2", "/reports"))) %}
+<a class="panel metric {{ colour }}{{ " long" if value|string|length > 11 }}" href="{{ url }}"><div>{{ icon(glyph) }}{{ label }}</div><b>{{ value }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}</a>
 {% endfor %}
 </div>
+{% if there %}<div class="charts">
+<div class="panel graph"><div class="row"><b>Energy by month</b><small>GJ, {{ d.e.months[0].name }} to {{ d.e.months[-1].name }}</small></div>
+{{ energy_parts.chart(d.e, True) }}{% if d.e.heat or d.e.unusual %}<p class="quiet keys">{{ energy_parts.key(d.e) }}</p>{% endif %}</div>
+<div class="panel limit"><div class="row"><b>EECA 2024 limit</b><small><a href="/energy">See energy</a></small></div>
+{{ energy_parts.places(d.places[:3], d.e.limit) }}{% if d.places|length > 3 %}<small><a href="/energy">{{ d.places|length - 3 }} more</a></small>{% endif %}
+{% for w in d.limits if w.folder not in d.places|selectattr("level", "equalto", w.level)|map(attribute="folder") %}<p class="small">{% if w.folder %}<b>{{ w.folder }}</b>: {% endif %}{{ w.text }}</p>{% endfor %}</div>
+</div>
+{% else %}<div class="panel invite">{{ icon("Zap") }}<div><b>12 months of energy, carbon and the EECA 2024 limit</b><p>{% if d.bills_waiting %}{{ d.bills_waiting }} energy bill{{ " is" if d.bills_waiting == 1 else "s are" }} not approved yet. Approve {{ "it" if d.bills_waiting == 1 else "them" }} to see the figures here.{% else %}Add electricity, gas, steam or chilled water bills and approve them to see the figures here.{% endif %}</p></div><a class="button second" href="{{ "/documents" if d.bills_waiting else "/upload" }}">{{ "Check the bills" if d.bills_waiting else "Add bills" }}</a></div>
+{% endif %}
 <div class="charts">
-<div class="panel graph"><div class="row"><b>Spending by month</b><small>{{ "Approved receipts, " ~ d.currency if d.months else "Approved receipts" }}</small></div>
+<div class="panel graph"><div class="row"><b>Spending by month</b><small>{{ "Approved documents, " ~ d.currency if d.months else "Approved documents" }}</small></div>
 {% if d.months %}<svg class="months" viewBox="0 0 560 176" role="img" aria-label="Spending by month: {% for m in d.months %}{{ m.name }} {{ m.amount|money }}{{ ', ' if not loop.last }}{% endfor %}">
 <path d="M0 28H560M0 72H560M0 116H560M0 150H560" class="grid"/>
 {% for m in d.months %}{% set x = 560 / d.months|length %}<g><title>{{ m.name }}: {{ d.currency }} {{ m.amount|money }}</title><rect x="{{ (loop.index0 * x + x * 0.24)|round(1) }}" y="{{ 150 - m.height }}" width="{{ (x * 0.52)|round(1) }}" height="{{ m.height }}" rx="6"/>{% if m.amount %}<text x="{{ ((loop.index0 + 0.5) * x)|round(1) }}" y="{{ 143 - m.height }}" class="v">{{ m.amount|money }}</text>{% endif %}<text x="{{ ((loop.index0 + 0.5) * x)|round(1) }}" y="170">{{ m.name }}</text></g>{% endfor %}
-</svg>{% if d.hidden %}<p class="quiet">{{ d.currency }} {{ d.hidden|money }} more is from receipts with an older date or no date.</p>{% endif %}{% else %}<p class="quiet">Approve a receipt to see your spending here.</p>{% endif %}</div>
-<div class="panel status"><b>Where your receipts are</b><div>
+</svg>{% if d.hidden %}<p class="quiet">{{ d.currency }} {{ d.hidden|money }} more is from documents with an older date or no date.</p>{% endif %}{% else %}<p class="quiet">Approve a bill or receipt to see your spending here.</p>{% endif %}</div>
+<div class="panel status"><b>Where your documents are</b><div>
 <svg class="ringchart" viewBox="0 0 120 120" role="img" aria-label="{{ d.share }}% approved"><circle cx="60" cy="60" r="50" class="r0"/>{% for part in d.parts if part.pct %}<circle cx="60" cy="60" r="50" pathLength="100" class="{{ part.colour }}" stroke-dasharray="{{ part.pct }} 100" stroke-dashoffset="-{{ part.start }}" transform="rotate(-90 60 60)"/>{% endfor %}<text x="60" y="68">{{ d.share }}%</text></svg>
 <div class="legend">{% for part in d.parts %}<small><i class="{{ part.colour }}"></i>{{ part.name }} <b>{{ part.count }}</b></small>{% endfor %}</div></div></div>
 </div>
 <div class="charts lower">
-<div class="panel tasks"><div class="row"><b>To check</b><small>{% if counts.review > 3 %}<a href="/documents?state=review">See all {{ counts.review }}</a>{% else %}{{ counts.review }} receipt{{ "" if counts.review == 1 else "s" }}{% endif %}</small></div>
+<div class="panel tasks"><div class="row"><b>To check</b><small>{% if counts.review > 3 %}<a href="/documents?state=review">See all {{ counts.review }}</a>{% else %}{{ counts.review }} document{{ "" if counts.review == 1 else "s" }}{% endif %}</small></div>
 {% for r in d.todo %}<a class="task" href="/documents/{{ r.id }}">{{ icon("Eye") }}<span>{{ r.shop or r.seller or r.name }}</span><small>{{ r.doubtful }} answer{{ "" if r.doubtful == 1 else "s" }}</small></a>{% else %}<p class="quiet">{{ icon("CircleCheck") }} Nothing is waiting for you.</p>{% endfor %}</div>
-<div class="panel tasks"><div class="row"><b>Latest receipts</b><small><a href="/documents">See all</a></small></div>
-{% for r in d.latest %}<a class="task" href="/documents/{{ r.id }}">{{ icon("ReceiptText") }}<span>{{ r.shop or r.seller or r.name }}</span><small>{% if r.total %}{{ r.currency }} {{ r.total|money }}{% else %}{{ state_names[r.state] }}{% endif %}</small></a>{% else %}<p class="quiet">No receipts yet. <a href="/upload">Add your first one</a></p>{% endfor %}</div>
+<div class="panel tasks"><div class="row"><b>Latest documents</b><small><a href="/documents">See all</a></small></div>
+{% for r in d.latest %}<a class="task" href="/documents/{{ r.id }}">{{ icon("Zap" if r.doc_type == "utility_bill" else "ReceiptText") }}<span>{{ r.shop or r.seller or r.name }}</span><small>{% if r.total %}{{ r.currency }} {{ r.total|money }}{% else %}{{ state_names[r.state] }}{% endif %}</small></a>{% else %}<p class="quiet">No documents yet. <a href="/upload">Add your first one</a></p>{% endfor %}</div>
 </div>
 {% endmacro %}
 {% macro folder_menu(now) %}<select name="folder" aria-label="Folder"><option value="0">No folder</option>{% for f in folders %}<option value="{{ f.id }}" {{ "selected" if f.id == now }}>{{ f.name }}</option>{% endfor %}</select>{% endmacro %}
-{% macro target() %}{% if folders %}<div class="into">{{ icon("Folder") }}<span>New receipts go into</span>{{ folder_menu(folder) }}</div>{% endif %}{% endmacro %}
+{% macro target() %}{% if folders %}<div class="into">{{ icon("Folder") }}<span>New documents go into</span>{{ folder_menu(folder) }}</div>{% endif %}{% endmacro %}
 {% macro adder() %}
 <form id="upload" class="drop" action="/upload" method="post" enctype="multipart/form-data">
   <input type="file" id="files" name="files" multiple accept=".zip,.pdf,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
-  <label for="files"><i class="dropicon">{{ icon("Upload") }}</i><strong>Drop receipts here, or choose files</strong>
+  <label for="files"><i class="dropicon">{{ icon("Upload") }}</i><strong>Drop bills or receipts here, or choose files</strong>
   <span>Photos, PDFs or one ZIP. Up to {{ settings.max_files_per_upload }} files in a ZIP, {{ settings.max_file_mb }} MB each.</span></label>
   {{ target() }}
 </form>
@@ -68,7 +79,10 @@
 {% macro phone() %}
 <section class="panel phone" id="phone" aria-labelledby="phone-name"><div class="row"><b id="phone-name">Use your phone</b>
 <button type="button" class="button second" id="phone-open">Show the QR code</button><button type="button" class="plain" id="phone-close" hidden>Close the phone connection</button></div>
-<div id="phone-live" hidden><img id="phone-code" alt="QR code for your phone"><div><ol><li>Connect the phone to <b>the same Wi-Fi</b> as this laptop.</li><li>Open the phone's camera and point it at the code.</li><li>Take a photo of a receipt. It opens here by itself.</li></ol>
+<div id="phone-live" hidden><img id="phone-code" alt="QR code for your phone"><div><ol><li>Connect the phone to <b>the same Wi-Fi</b> as this laptop.</li><li>Open the phone's camera and point it at the code.</li><li>Take a photo of a bill or receipt. It opens here by itself.</li></ol>
 <p id="phone-text" role="status"></p><details><summary>Nothing happens on the phone?</summary><p class="quiet">Turn off any VPN on the laptop and the phone. If Windows asks about access, choose Allow. Some school and office Wi-Fi does not let two devices talk: then use the phone's own hotspot for the laptop.</p></details>
 <p class="quiet" id="phone-others" hidden></p></div></div><p class="note bad" id="phone-problem" hidden></p></section>
+{% endmacro %}
+{% macro saving_note(b) %}
+<p class="note noprint{{ "" if b.restore else " bad" }}" id="saving" role="status" {{ "hidden" if b.level != "bad" and not b.restore }}>{% if b.restore %}A backup is ready to come back. Close the HESB Lens window and open START.cmd again to finish.{% else %}<b>No backup was made.</b> <span>{{ b.problem }}</span>{% endif %} <a href="/backup">Open Backup</a></p>
 {% endmacro %}

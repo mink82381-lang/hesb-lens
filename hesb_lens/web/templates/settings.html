@@ -4,9 +4,9 @@
 <div class="head"><h1>Settings</h1></div>
 <div class="view narrow"><div class="panel prefs"><b>Preferences</b>
 <button class="row" type="button" id="use-ai" aria-pressed="{{ 'false' if without_ai else 'true' }}"><span>Read with the AI<small>Off: only the text reader works, and every answer needs your check. It is on again after a restart.</small></span><i></i></button>
-<button class="row" type="button" id="motion" aria-pressed="true"><span>Moving background on the front page<small>It always stops while receipts are being read.</small></span><i></i></button></div>
+<button class="row" type="button" id="motion" aria-pressed="true"><span>Moving background on the front page<small>It always stops while documents are being read.</small></span><i></i></button></div>
 <div class="panel facts"><b>This computer</b><dl>
-<dt>Version</dt><dd>{{ version }}</dd><dt>AI</dt><dd>{{ settings.model }}</dd>
-<dt>Your receipts</dt><dd>{{ settings.data_dir }}</dd>
+<dt>Version</dt><dd>{{ version }}</dd><dt>AI</dt><dd>{{ ai_name }}</dd>
+<dt>Your documents</dt><dd>{{ settings.data_dir }}</dd><dt>Backup</dt><dd>{{ backup.place or "None yet." }} <a href="/backup">Open Backup</a></dd>
 <dt>Name on reports</dt><dd>{{ settings.organisation or "None. Add it in settings.toml: organisation = \"Your office\"" }}</dd></dl></div></div>
 {% endblock %}

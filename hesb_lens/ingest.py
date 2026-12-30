@@ -1,6 +1,7 @@
 """Accept uploads safely, and turn each document into page images."""
 import hashlib
 import io
+import re
 import threading
 import zipfile
 from dataclasses import dataclass
@@ -21,10 +22,11 @@ _pdf_lock = threading.Lock()  # PDFium must not be used from two threads at once
 class Upload:
     name: str
     data: bytes
+    same_as: str = ""  # stands for the content when the data was made here, see split_bills
 
     @property
     def sha256(self) -> str:
-        return hashlib.sha256(self.data).hexdigest()
+        return self.same_as or hashlib.sha256(self.data).hexdigest()
 
 
 class Rejected(Exception):
@@ -92,7 +94,77 @@ def expand(name: str, data: bytes, s: Settings) -> tuple[list[Upload], list[tupl
             good.append(upload)
         except Rejected as exc:
             skipped.append((upload.name, str(exc)))
-    return good, skipped
+    return [part for upload in good for part in split_bills(upload)], skipped
+
+
+PERIOD = re.compile(r"(\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*(?:-|–|to|hingga)\s*(\d{1,2}[./-]\d{1,2}[./-]\d{4})", re.I)
+ENERGY = re.compile(r"\b(?:kWh|MMBtu|RTh)\b", re.I)
+
+
+def _period(page: str, now: tuple | None):
+    """The billing period of a page. Since July 2025 a page also prints the periods of the fuel price and of the last payment."""
+    every = list(PERIOD.finditer(page))
+    label = re.search(r"tempoh\s*bil|bill(?:ing)?\s*period", page, re.I)
+    own = next((m for m in every if label and m.start() > label.start()), None)
+    if own and own.start() - label.end() <= 60:
+        return own  # before "the same as on the page before": a new bill also prints the period that was paid last
+    return next((m for m in every if m.groups() == now), None) or own or next(iter(every), None)
+
+
+def opens(data: bytes) -> bool:
+    """Can this PDF be opened, with all its pages?"""
+    with _pdf_lock:
+        try:
+            pdf = pdfium.PdfDocument(data)
+        except pdfium.PdfiumError:
+            return False
+        try:
+            return len(pdf) > 0 and all(pdf.get_page_size(n) for n in range(len(pdf)))
+        except pdfium.PdfiumError:
+            return False
+        finally:
+            pdf.close()
+
+
+def split_bills(upload: Upload) -> list[Upload]:
+    """One PDF with the energy bills of several months becomes one PDF for each bill.
+
+    Only for a digital PDF, where the billing period can be read without the AI: a new period starts a new bill,
+    and a page without a period belongs to the bill before it."""
+    if _suffix(upload.name) != ".pdf":
+        return [upload]
+    with _pdf_lock:
+        try:
+            pdf = pdfium.PdfDocument(upload.data)
+        except pdfium.PdfiumError:
+            return [upload]  # reading it will say what is wrong
+        try:
+            bills, now, text = [], None, ""
+            for n in range(min(len(pdf), 500)):
+                page = pdf[n].get_textpage().get_text_range()
+                text += page + "\n"
+                found = _period(page, now)
+                if not bills or (found and found.groups() != now):
+                    bills.append((found, []))
+                now = found.groups() if found else now
+                bills[-1][1].append(n)
+            if len(bills) < 2 or len(pdf) > 500 or not all(f for f, _ in bills) or not ENERGY.search(text):
+                return [upload]
+            out, stem = [], PurePosixPath(upload.name).stem
+            for found, numbers in bills:
+                part, data = pdfium.PdfDocument.new(), io.BytesIO()
+                try:
+                    part.import_pages(pdf, numbers)
+                    part.save(data)
+                finally:
+                    part.close()
+                name = f"{stem} {re.sub(r'[./]', '-', found[1])} to {re.sub(r'[./]', '-', found[2])}.pdf"
+                # The saved PDF is not the same each time, so the pages of the original say whether it was uploaded before.
+                same = hashlib.sha256(upload.data + repr(numbers).encode()).hexdigest()
+                out.append(Upload(name, data.getvalue(), same))
+            return out
+        finally:
+            pdf.close()
 
 
 def _shrink(image: Image.Image) -> Image.Image:

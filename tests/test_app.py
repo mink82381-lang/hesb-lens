@@ -56,7 +56,7 @@ def test_zip_to_excel(client, ollama):
     assert ("Document number", "20871", "20872") in [(x["what"], x["before"], x["after"]) for x in fixed["corrections"]]
 
     book = load_workbook(io.BytesIO(client.get("/export.xlsx").content))
-    assert book.sheetnames == ["Summary", "Documents", "Items", "Utility bills", "Corrections"]
+    assert book.sheetnames == ["Summary", "Documents", "Items", "Utility bills", "Energy by month", "Energy by bill", "Corrections", "History"]
     rows = list(book["Documents"].values)
     assert [r[rows[0].index("Total")] for r in rows[1:]] == [27.35, 25.25, 187.85]
     assert book["Items"].max_row == 8

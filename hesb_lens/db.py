@@ -1,16 +1,19 @@
 """Local storage. One SQLite file plus one folder per document."""
+import functools
 import json
 import shutil
 import sqlite3
+import threading
 from contextlib import contextmanager
-from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 from .evidence import MISSING, REVIEW, VERIFIED, key
 from .pipeline import LABELS, normalise, similar_name
 from .proof import KEY_FIELDS, needs_person, stops
 from .strict import shop_sign
-from . import company_rules, detective, trials
+from . import __version__, company_rules, detective, energy, history, savings, trials
+from .history import PERSON, PROGRAM, now
 
 CONFIRMED = "Confirmed"  # a person looked at it and accepted it
 STATES = ("queued", "reading", "review", "ready", "approved", "failed")
@@ -41,7 +44,8 @@ CREATE INDEX IF NOT EXISTS items_document ON items(document_id);
 """
 
 # Added in 7.1. An older database gets these columns when it is opened; nothing in it is changed.
-ADDED = {"items": {"english": "TEXT NOT NULL DEFAULT ''", "grp": "TEXT NOT NULL DEFAULT ''"},
+ADDED = {"items": {"english": "TEXT NOT NULL DEFAULT ''", "grp": "TEXT NOT NULL DEFAULT ''",
+                   "doubt": "TEXT NOT NULL DEFAULT ''"},             # why the meaning of the item needs a person (7.27)
          "documents": {"explained": "INTEGER NOT NULL DEFAULT 0",      # 0 waiting, 1 done, -1 the AI left something out
                        "prints": "TEXT NOT NULL DEFAULT ''",           # what identifies the paper, see detective.py (7.15)
                        "folder_id": "INTEGER NOT NULL DEFAULT 0",      # 0: in no folder (7.14)
@@ -51,10 +55,7 @@ ADDED = {"items": {"english": "TEXT NOT NULL DEFAULT ''", "grp": "TEXT NOT NULL 
                        "shop_by": "TEXT NOT NULL DEFAULT ''"}}
 NO_FOLDER = 0
 READ = "('review','ready','approved')"
-
-
-def now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+TYPES = {"receipt": "Receipt", "invoice": "Invoice", "utility_bill": history.BILL}
 
 
 def _in_folder(folder: int | None, table: str = "") -> tuple[str, list]:
@@ -62,15 +63,25 @@ def _in_folder(folder: int | None, table: str = "") -> tuple[str, list]:
     return ("", []) if folder is None else (f" AND {table}folder_id=?", [folder])
 
 
+def _writes_files(change):
+    """The files of a document change together, so that a backup never copies half of a change. Taken before the database is opened."""
+    @functools.wraps(change)
+    def locked(self, *args, **kwargs):
+        with self.files_lock:
+            return change(self, *args, **kwargs)
+    return locked
+
+
 class Store:
     def __init__(self, folder: Path):
+        self.files_lock = threading.RLock()
         self.folder = folder
         self.files = folder / "documents"
         self.files.mkdir(parents=True, exist_ok=True)
         self.path = folder / "hesb-lens.db"
         with self.connect() as c:
             c.execute("PRAGMA journal_mode=WAL")
-            c.executescript(SCHEMA + trials.SCHEMA + detective.SCHEMA + company_rules.SCHEMA)
+            c.executescript(SCHEMA + trials.SCHEMA + detective.SCHEMA + company_rules.SCHEMA + energy.SCHEMA + savings.SCHEMA + history.SCHEMA)
             for table, columns in ADDED.items():
                 have = {r["name"] for r in c.execute(f"PRAGMA table_info({table})")}
                 for name, kind in columns.items():
@@ -80,6 +91,7 @@ class Store:
             for r in c.execute("SELECT id, doc_type FROM documents WHERE state='review' AND again=0").fetchall():  # read by an older version, with stricter rules
                 if not any(self._stops(c, r["id"], r["doc_type"])):
                     c.execute("UPDATE documents SET state='ready' WHERE id=?", (r["id"],))
+            history.take_over(c, LABELS, self._item_text, TYPES)
 
     @contextmanager
     def connect(self):
@@ -96,6 +108,7 @@ class Store:
         return self.files / str(int(doc_id))
 
     # --- adding and reading -------------------------------------------------
+    @_writes_files
     def add(self, name: str, sha256: str, data: bytes, folder_id: int = NO_FOLDER) -> int | None:
         """Returns the new id, or None when the same file is already here."""
         with self.connect() as c:
@@ -104,6 +117,7 @@ class Store:
             doc_id = c.execute("INSERT INTO documents(name, sha256, state, added_at, folder_id) VALUES(?,?,'queued',?,COALESCE((SELECT id FROM folders WHERE id=?),0))",
                                (name[:200], sha256, now(), folder_id)).lastrowid
             trials.joined(c, doc_id)
+            history.log(c, doc_id, "added", PERSON, name[:200])
             folder = self.dir(doc_id)
             if folder.exists():  # left over from a deleted document whose id is used again
                 shutil.rmtree(folder)
@@ -143,15 +157,34 @@ class Store:
     def delete_folder(self, folder_id: int) -> None:
         """Only the folder goes. Its documents stay, in no folder."""
         with self.connect() as c:
+            name = self._folder_name(c, folder_id)
+            inside = [r["id"] for r in c.execute("SELECT id FROM documents WHERE folder_id=?", (folder_id,))]
             c.execute("UPDATE documents SET folder_id=0 WHERE folder_id=?", (folder_id,))
-            c.execute("DELETE FROM rules WHERE folder_id=?", (folder_id,))
+            c.execute("UPDATE history SET folder_id=0 WHERE folder_id=?", (folder_id,))  # deleted documents too: no page can open that folder any more
+            for doc_id in inside:
+                history.log(c, doc_id, "moved", PERSON, "The folder was deleted.", [("Folder", name, self._folder_name(c, NO_FOLDER))])
+            c.execute("UPDATE measures SET folder_id=0 WHERE folder_id=?", (folder_id,))  # a person typed them, so they stay like the documents
+            for table in ("rules", "production", "production_unit", "building"):
+                c.execute(f"DELETE FROM {table} WHERE folder_id=?", (folder_id,))
             c.execute("DELETE FROM folders WHERE id=?", (folder_id,))
 
     def move(self, doc_ids: list[int], folder_id: int) -> int:
         with self.connect() as c:
             if folder_id and not c.execute("SELECT 1 FROM folders WHERE id=?", (folder_id,)).fetchone():
                 return 0
-            return sum(c.execute("UPDATE documents SET folder_id=? WHERE id=?", (folder_id, i)).rowcount for i in doc_ids)
+            moved = 0
+            for i in dict.fromkeys(doc_ids):
+                old = c.execute("SELECT folder_id FROM documents WHERE id=?", (i,)).fetchone()
+                if old and old["folder_id"] != folder_id:
+                    c.execute("UPDATE documents SET folder_id=? WHERE id=?", (folder_id, i))
+                    history.log(c, i, "moved", PERSON, "", [("Folder", self._folder_name(c, old["folder_id"]), self._folder_name(c, folder_id))])
+                moved += bool(old)
+            return moved
+
+    @staticmethod
+    def _folder_name(c, folder_id: int) -> str:
+        row = c.execute("SELECT name FROM folders WHERE id=?", (folder_id,)).fetchone()
+        return row["name"] if row else "No folder"
 
     def next_queued(self):
         with self.connect() as c:
@@ -167,7 +200,9 @@ class Store:
 
     def requeue(self, doc_id: int) -> None:
         with self.connect() as c:
-            c.execute("UPDATE documents SET state='queued', step='', error='', approved_at=NULL, again=0 WHERE id=? AND state<>'reading'", (doc_id,))
+            was = c.execute("SELECT state FROM documents WHERE id=?", (doc_id,)).fetchone()
+            if c.execute("UPDATE documents SET state='queued', step='', error='', approved_at=NULL, again=0 WHERE id=? AND state<>'reading'", (doc_id,)).rowcount and was["state"] != "queued":
+                history.log(c, doc_id, "again", PERSON, "It was approved before. It needs a new approval." if was["state"] == "approved" else "")
 
     def release(self, doc_id: int) -> None:
         with self.connect() as c:
@@ -176,6 +211,7 @@ class Store:
     def fail(self, doc_id: int, message: str) -> None:
         with self.connect() as c:
             c.execute("UPDATE documents SET state='failed', step='', error=?, read_at=? WHERE id=?", (message, now(), doc_id))
+            history.log(c, doc_id, "failed", PROGRAM, message)
 
     # --- the second look of the AI, after every waiting document had its first one ---
     def peek_queued(self) -> dict | None:
@@ -203,6 +239,7 @@ class Store:
         with self.connect() as c:
             c.execute("UPDATE documents SET again=0 WHERE id=?", (doc_id,))
 
+    @_writes_files
     def save_reading(self, doc_id: int, r: dict, second: bool = False) -> None:
         """second: the result of the second look. It is dropped when a person changed or approved the document meanwhile."""
         folder = self.dir(doc_id)
@@ -224,6 +261,7 @@ class Store:
             if second and not c.execute("UPDATE documents SET again=0 WHERE id=? AND again=1 AND state='review'", (doc_id,)).rowcount:
                 return
             c.execute("UPDATE documents SET prints=? WHERE id=?", (json.dumps(detective.prints(r["lines"])), doc_id))
+            self._log_reading(c, doc_id, r, second)
             c.execute("DELETE FROM dismissed WHERE document_id=?", (doc_id,))
             c.execute("DELETE FROM fields WHERE document_id=?", (doc_id,))
             c.execute("DELETE FROM items WHERE document_id=?", (doc_id,))
@@ -239,12 +277,31 @@ class Store:
             if not r["first"]:
                 trials.freeze(c, doc_id)
 
+    def _log_reading(self, c, doc_id: int, r: dict, second: bool) -> None:
+        """The first reading is written down completely, a later one only where it differs from what was stored."""
+        kind = c.execute("SELECT doc_type FROM documents WHERE id=?", (doc_id,)).fetchone()["doc_type"]
+        old = {f["name"]: f["value"] for f in c.execute("SELECT name, value FROM fields WHERE document_id=?", (doc_id,))}
+        left = [self._item_text(i) for i in c.execute("SELECT * FROM items WHERE document_id=? ORDER BY position", (doc_id,))]
+        first = not old
+        rows = [("Type", "" if first else TYPES[kind], TYPES[r["doc_type"]])] if first or kind != r["doc_type"] else []
+        rows += [(LABELS[k], old.get(k, ""), f["value"], f["status"]) for k, f in r["fields"].items() if f["value"] != old.get(k, "")]
+        for i in r["items"]:
+            text = self._item_text(i)
+            if text in left:
+                left.remove(text)
+            else:
+                rows.append(("Item", "", text, i["status"]))
+        rows += [("Item", text, "") for text in left]
+        model = next((call["model"] for call in reversed(r["calls"]) if call.get("model")), "")
+        how = f"Version {__version__}, " + (f"with the AI {model}" if model and r["used_ai"] else "without the AI")
+        history.log(c, doc_id, "second" if second else "read", PROGRAM, how + ("." if first else ". Only what changed is listed." if rows else ". Nothing changed."), rows)
+
     @staticmethod
     def _put_items(c, doc_id, items):
         c.executemany("INSERT INTO items(document_id, position, description, quantity, unit_price, amount, status, reason, lines, "
-                      "english, grp) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      "english, grp, doubt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                       [(doc_id, n, i["description"], i["quantity"], i["unit_price"], i["amount"], i["status"], i["reason"],
-                        json.dumps(i.get("lines", [])), i.get("english", ""), i.get("grp", "")) for n, i in enumerate(items)])
+                        json.dumps(i.get("lines", [])), i.get("english", ""), i.get("grp", ""), i.get("doubt", "")) for n, i in enumerate(items)])
 
     # --- explaining: English names, groups and a category --------------------
     def next_unexplained(self) -> dict | None:
@@ -257,7 +314,7 @@ class Store:
         seller = seller["value"] if seller else ""
         path = self.dir(row["id"]) / "reading.json"
         lines = json.loads(path.read_text(encoding="utf-8")).get("lines", []) if path.exists() else []
-        return {**dict(row), "seller": seller, "shop": shop_sign(lines, seller), "names": [i["description"] for i in items],
+        return {**dict(row), "seller": seller, "shop": shop_sign(lines, seller), "lines": lines, "names": [i["description"] for i in items],
                 "unproven": [i["description"] for i in items if i["status"] == "Needs review"]}
 
     def unexplained(self) -> int:
@@ -272,18 +329,24 @@ class Store:
     def save_explained(self, doc: dict, found) -> None:
         """Fill in blanks only. What a person typed, and every amount, stays as it is."""
         with self.connect() as c:
-            row = c.execute(f"SELECT category, category_by, shop_by FROM documents WHERE id=? AND state IN {READ} AND explained=0", (doc["id"],)).fetchone()
+            row = c.execute(f"SELECT category, category_by, shop, shop_by FROM documents WHERE id=? AND state IN {READ} AND explained=0", (doc["id"],)).fetchone()
             if not row:
                 return  # deleted, or being read again
-            c.executemany("UPDATE items SET english=CASE WHEN english='' THEN ? ELSE english END, grp=? WHERE document_id=? AND description=? AND grp=''",
-                          [(english, group, doc["id"], printed) for printed, (english, group) in found.items.items()])
+            c.executemany("UPDATE items SET doubt=CASE WHEN english='' THEN ? ELSE '' END, english=CASE WHEN english='' THEN ? ELSE english END, grp=? WHERE document_id=? AND description=? AND grp=''",
+                          [(found.doubts.get(printed, "") if doc["doc_type"] != "utility_bill" else "", english, group, doc["id"], printed) for printed, (english, group) in found.items.items()])
             left = [r[0] for r in c.execute("SELECT description FROM items WHERE document_id=? AND grp=''", (doc["id"],))]
             changed = any(name and name not in doc["names"] for name in left)  # a person edited it meanwhile
             c.execute("UPDATE documents SET explained=? WHERE id=?", (0 if changed else -1 if left or found.problem else 1, doc["id"]))
+            if any(self._stops(c, doc["id"], doc["doc_type"])):  # a meaning in doubt also waits for a person
+                c.execute("UPDATE documents SET state='review' WHERE id=? AND state='ready'", (doc["id"],))
             if found.category and not row["category"] and not row["category_by"]:
                 c.execute("UPDATE documents SET category=?, category_by='ai' WHERE id=?", (found.category, doc["id"]))
             if doc["shop"] and not row["shop_by"]:
                 c.execute("UPDATE documents SET shop=?, shop_by='page' WHERE id=?", (doc["shop"], doc["id"]))
+            new = c.execute("SELECT category, shop FROM documents WHERE id=?", (doc["id"],)).fetchone()
+            rows = [(label, before, after) for label, before, after in (("Category", row["category"], new["category"]), ("Shop name", row["shop"], new["shop"])) if before != after]
+            if rows:
+                history.log(c, doc["id"], "suggested", PROGRAM, "", rows)
         folder = self.dir(doc["id"])
         if folder.exists():
             (folder / "explained.json").write_text(json.dumps({"ai_calls": found.calls, "problem": found.problem, "at": now()},
@@ -317,15 +380,50 @@ class Store:
         for part in (detective.copies(docs), detective.odd(docs), company_rules.check(self.rules(), docs, currency)):
             for doc_id, some in part.items():
                 found.setdefault(doc_id, []).extend(some)
-        with self.connect() as c:
-            fine = {(r["document_id"], r["warning"]) for r in c.execute("SELECT document_id, warning FROM dismissed")}
+        for w in energy.unusual(energy.by_place(self.energy_bills())):
+            found.setdefault(w["id"], []).append(detective.Warning(w["kind"], w["text"]))
+        fine = self.marked_fine()
         left = [(d, [w for w in found.get(d["id"], []) if (d["id"], w.key) not in fine]) for d in reversed(docs)]
         return [(d, some) for d, some in left if some]
 
-    def dismiss(self, doc_id: int, warning: str) -> None:
+    def marked_fine(self) -> dict[tuple[int, str], str]:
+        """{(document, warning): when a person marked it as fine}"""
         with self.connect() as c:
-            if c.execute("SELECT 1 FROM documents WHERE id=?", (doc_id,)).fetchone():
-                c.execute("INSERT OR IGNORE INTO dismissed VALUES(?,?,?)", (doc_id, warning[:60], now()))
+            return {(r["document_id"], r["warning"]): r["at"] for r in c.execute("SELECT * FROM dismissed")}
+
+    def energy_bills(self) -> list[dict]:
+        """The approved bills of all folders, with only what energy.py needs."""
+        with self.connect() as c:
+            docs = {r["id"]: {**dict(r), "fields": {}} for r in c.execute("SELECT id, name, doc_type, currency, folder_id FROM documents WHERE state='approved' AND doc_type='utility_bill' ORDER BY id")}
+            for r in c.execute("SELECT f.document_id, f.name, f.value FROM fields f JOIN documents d ON d.id=f.document_id WHERE d.state='approved' AND d.doc_type='utility_bill'"):
+                docs[r["document_id"]]["fields"][r["name"]] = {"value": r["value"]}
+        return list(docs.values())
+
+    def limit_warnings(self, folder: int | None = None) -> list[dict]:
+        """The places over or close to the limit of the Act. A folder is a place; without folders everything is one place."""
+        bills, folders = self.energy_bills(), self.folders()
+        names = {NO_FOLDER: "No folder" if folders else ""} | {f["id"]: f["name"] for f in folders}
+        found = [(place, energy.limit_warning([d for d in bills if d["folder_id"] == place])) for place in names if folder is None or place == folder]
+        return [{**w, "folder": names[place]} for place, w in found if w]
+
+    def energy_places(self, folder: int | None = None, last: str = "") -> list[dict]:
+        """How much of the limit each place uses, the highest first. A folder is a place, as in limit_warnings."""
+        bills, folders = self.energy_bills(), self.folders()
+        names = {NO_FOLDER: "No folder" if folders else ""} | {f["id"]: f["name"] for f in folders}
+        found = [(place, energy.used_in_a_year([d for d in bills if d["folder_id"] == place], last)) for place in names if folder is None or place == folder]
+        return sorted(({**use, "id": place, "folder": names[place]} for place, use in found if use), key=lambda p: -p["gj"])
+
+    def bills_waiting(self, folder: int | None = None) -> int:
+        """The energy bills that were read and not approved yet."""
+        only, args = _in_folder(folder)
+        with self.connect() as c:
+            return c.execute("SELECT COUNT(*) FROM documents WHERE doc_type='utility_bill' AND state IN ('review','ready')" + only, args).fetchone()[0]
+
+    def dismiss(self, doc_id: int, warning: str, currency: str = "MYR") -> None:
+        text = next((w.text for d, some in self.warnings(currency) if d["id"] == doc_id for w in some if w.key == warning), "")
+        with self.connect() as c:
+            if text and c.execute("INSERT OR IGNORE INTO dismissed SELECT id,?,? FROM documents WHERE id=?", (warning, now(), doc_id)).rowcount:
+                history.log(c, doc_id, "fine", PERSON, text)
 
     def rules(self) -> list[dict]:
         with self.connect() as c:
@@ -346,6 +444,74 @@ class Store:
         with self.connect() as c:
             c.execute("DELETE FROM rules WHERE id=?", (rule_id,))
             c.execute("DELETE FROM dismissed WHERE warning=?", (f"rule-{rule_id}",))
+
+    # --- what was made each month, to compare the energy with ---
+    def production(self, folder: int | None) -> tuple[dict, str]:
+        """({month: quantity}, unit)"""
+        place = energy.ALL if folder is None else folder
+        with self.connect() as c:
+            unit = c.execute("SELECT unit FROM production_unit WHERE folder_id=?", (place,)).fetchone()
+            return {r["month"]: Decimal(r["quantity"]) for r in c.execute("SELECT month, quantity FROM production WHERE folder_id=?", (place,))}, unit["unit"] if unit else ""
+
+    def save_production(self, folder: int | None, unit: str, quantities: dict[str, str]) -> None:
+        """An empty quantity takes the figure of that month away. Months that are not named stay as they are."""
+        place = energy.ALL if folder is None else folder
+        with self.connect() as c:
+            c.execute("INSERT INTO production_unit VALUES(?,?) ON CONFLICT(folder_id) DO UPDATE SET unit=excluded.unit", (place, " ".join(unit.split())[:30]))
+            for month, quantity in quantities.items():
+                c.execute("DELETE FROM production WHERE folder_id=? AND month=?", (place, month))
+                if quantity:
+                    c.execute("INSERT INTO production VALUES(?,?,?)", (place, month, quantity))
+
+    # --- the building and the energy-saving measures ---
+    def place_report(self, place: int, grid: str, last: str = "") -> dict:
+        """Twelve months of one place, from its approved bills."""
+        return energy.report([d for d in self.energy_bills() if d["folder_id"] == place], grid, None, last)
+
+    def buildings(self, folder: int | None = None) -> dict[int, dict]:
+        """{place: its floor area and kind of building}. Without folders everything is one place, number 0."""
+        names = {NO_FOLDER: "No folder"} | {f["id"]: f["name"] for f in self.folders()}
+        with self.connect() as c:
+            return {r["folder_id"]: {"area": Decimal(r["area"]), "kind": r["kind"], "folder": names[r["folder_id"]]} for r in c.execute("SELECT * FROM building ORDER BY folder_id")
+                    if r["folder_id"] in names and (folder is None or r["folder_id"] == folder)}
+
+    def save_building(self, place: int, area: str, kind: str) -> None:
+        """An empty area takes the building away."""
+        with self.connect() as c:
+            c.execute("DELETE FROM building WHERE folder_id=?", (place,))
+            if area:
+                c.execute("INSERT INTO building VALUES(?,?,?)", (place, area, kind))
+
+    def intensities(self, folder: int | None, grid: str, last: str = "") -> list[dict]:
+        """Energy for each square metre of every place with a floor area, the highest first."""
+        found = [({**b, "id": place}, energy.intensity(self.place_report(place, grid, last), b["area"], b["kind"])) for place, b in self.buildings(folder).items()]
+        return sorted(({**b, **use} for b, use in found if use), key=lambda b: -b["gj"])
+
+    def measures(self, folder: int | None = None) -> list[dict]:
+        only, args = _in_folder(folder, "m.")
+        with self.connect() as c:
+            some = c.execute("SELECT 1 FROM folders").fetchone()
+            return [{**dict(r), "folder": r["folder"] or ("No folder" if some else "")} for r in
+                    c.execute("SELECT m.*, f.name folder FROM measures m LEFT JOIN folders f ON f.id=m.folder_id WHERE 1=1" + only + " ORDER BY m.id", args)]
+
+    def save_measure(self, m: dict, folder_id: int, measure_id: int = 0) -> bool:
+        """Store a measure that savings.clean() accepted: a new one, or changes to an old one."""
+        names = ("description", "category", "type", "status", "cost", "quantity", "unit", "money", "measured", "reason", "completed")
+        with self.connect() as c:
+            if folder_id and not c.execute("SELECT 1 FROM folders WHERE id=?", (folder_id,)).fetchone():
+                return False
+            values = [folder_id, now(), *(m[k] for k in names)]
+            if measure_id:
+                return bool(c.execute(f"UPDATE measures SET folder_id=?, changed_at=?, {', '.join(k + '=?' for k in names)} WHERE id=?", [*values, measure_id]).rowcount)
+            c.execute(f"INSERT INTO measures(folder_id, changed_at, {', '.join(names)}) VALUES({','.join('?' * len(values))})", values)
+            return True
+
+    def delete_measure(self, measure_id: int) -> None:
+        with self.connect() as c:
+            c.execute("DELETE FROM measures WHERE id=?", (measure_id,))
+
+    def savings(self, folder: int | None, grid: str, currency: str) -> dict:
+        return savings.look(self.measures(folder), lambda place: self.place_report(place, grid), grid, currency)
 
     # --- looking things up --------------------------------------------------
     def counts(self, folder: int | None = None) -> dict:
@@ -400,6 +566,7 @@ class Store:
             doc["items"] = [{**dict(i), "lines": json.loads(i["lines"])}
                             for i in c.execute("SELECT * FROM items WHERE document_id=? ORDER BY position", (doc_id,))]
             doc["corrections"] = [dict(x) for x in c.execute("SELECT * FROM corrections WHERE document_id=? ORDER BY id DESC", (doc_id,))]
+            doc["history"] = history.of_files(c, [doc["sha256"]])[doc["sha256"]]
             doc["stops"] = stops(doc["fields"], doc["items"], doc["doc_type"])
             doc["same"] = self._same(c, doc)
         path = self.dir(doc_id) / "reading.json"
@@ -470,12 +637,14 @@ class Store:
                 if not any(new.values()):
                     continue
                 old = by_id.pop(item.get("id", ""), None)
-                extra = {"english": item.get("english", old["english"] if old else "").strip()[:300],
+                extra = {"english": " ".join(item.get("english", old["english"] if old else "").split())[:300],
                          "grp": item.get("group", old["grp"] if old else "").strip()[:60]}
                 if old and new["description"] != old["description"] and extra == {k: old[k] for k in extra}:
                     extra = {"english": "", "grp": ""}  # another item now: explain it again
                     explain = True
-                elif not old and not extra["grp"]:
+                # A person who approves, or changes the English name or the group, has decided what it means.
+                extra["doubt"] = old["doubt"] if old and not approve and extra == {k: old[k] for k in extra} else ""
+                if not old and not extra["grp"]:
                     explain = True
                 log += [(label, old[k], extra[k]) for k, label in (("english", "English name"), ("grp", "Item group"))
                         if old and extra[k] != old[k] and (extra[k] or not explain)]
@@ -499,6 +668,10 @@ class Store:
                 c.execute("UPDATE documents SET shop=?, shop_by='you' WHERE id=?", (shop, doc_id))
             c.executemany("INSERT INTO corrections(document_id, what, before, after, at) VALUES(?,?,?,?,?)",
                           [(doc_id, *entry, now()) for entry in log])
+            if log:
+                history.log(c, doc_id, "corrected", PERSON, "", [(what, TYPES.get(a, a), TYPES.get(b, b)) if what == "Type" else (what, a, b) for what, a, b in log])
+            if doc["state"] == "approved" and not approve:
+                history.log(c, doc_id, "reopened", PERSON, "It was saved without approving it again.")
             if approve:
                 self._approve(c, doc_id)
             else:
@@ -519,6 +692,10 @@ class Store:
     def _approve(c, doc_id: int, looked: bool = True) -> None:
         """looked: a person had this document open. Approved in one go, its small doubts keep their mark."""
         trials.freeze(c, doc_id)
+        doubt = [(LABELS[r["name"]], "", r["value"]) for r in c.execute("SELECT name, value FROM fields WHERE document_id=? AND status=?", (doc_id, REVIEW)) if r["name"] in LABELS]
+        doubt += [("Item", "", Store._item_text(r)) for r in c.execute("SELECT * FROM items WHERE document_id=? AND status=? ORDER BY position", (doc_id, REVIEW))]
+        note = "" if looked else "Together with other documents that were ready. This one was not opened."
+        history.log(c, doc_id, "approved", PERSON, note, [(*row, "Accepted, the page did not prove it" if looked else "Still a small doubt") for row in doubt])
         for table in ("fields", "items") if looked else ():
             c.execute(f"UPDATE {table} SET status=?, reason='Accepted by you.' WHERE document_id=? AND status=?", (CONFIRMED, doc_id, REVIEW))
         c.execute("UPDATE documents SET state='approved', approved_at=?, error='' WHERE id=?", (now(), doc_id))
@@ -550,8 +727,31 @@ class Store:
             row = c.execute("SELECT name FROM sellers WHERE printed_key=?", (key(printed),)).fetchone()
         return row["name"] if row else None
 
+    @_writes_files
     def delete(self, doc_id: int) -> None:
+        """The picture and the answers go. The history stays, see history.py."""
         with self.connect() as c:
-            if c.execute("DELETE FROM documents WHERE id=? AND state<>'reading'", (doc_id,)).rowcount:
+            doc = c.execute("SELECT state FROM documents WHERE id=? AND state<>'reading'", (doc_id,)).fetchone()
+            if doc:
+                bill = history.was_a_bill(c, doc_id)
+                if not bill:
+                    history.empty(c, doc_id)
+                rows = [(LABELS[r["name"]], r["value"], "") for r in c.execute("SELECT name, value FROM fields WHERE document_id=? AND value<>''", (doc_id,)) if r["name"] in LABELS] if bill else []
+                history.log(c, doc_id, "deleted", PERSON, "It was approved." if doc["state"] == "approved" else "It was not approved.", rows)
+                c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
                 trials.forget(c, doc_id)
                 shutil.rmtree(self.dir(doc_id), ignore_errors=True)
+
+    # --- the history of every document ---------------------------------------
+    def histories(self, files: list[str]) -> dict[str, list[dict]]:
+        with self.connect() as c:
+            return history.of_files(c, files)
+
+    def deleted(self, folder: int | None = None) -> list[list[dict]]:
+        """The history of every document that was deleted, oldest first."""
+        with self.connect() as c:
+            return list(history.of_files(c, history.deleted(c, folder)).values())
+
+    def newest_history(self, folder: int | None = None, step: str = "", limit: int = 100, offset: int = 0) -> tuple[list[dict], int]:
+        with self.connect() as c:
+            return history.newest(c, folder, step, limit, offset)

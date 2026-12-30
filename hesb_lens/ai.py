@@ -32,9 +32,9 @@ PAGE_SCHEMA = {"type": "object",
                               **{k: {"type": "string"} for k in PAGE_FIELDS[:5]},
                               "items": {"type": "array", "items": ITEM}, **AMOUNTS["properties"]},
                "required": ["doc_type", *PAGE_FIELDS[:5], "items", *AMOUNTS["required"]]}
-UTILITY_FIELDS = ("account_number", "period_start", "period_end", "usage_kwh", "previous_balance",
+UTILITY_FIELDS = ("account_number", "tariff", "period_start", "period_end", "usage_kwh", "thermal_usage", "maximum_demand", "previous_balance",
                   "current_charges", "due_date")
-UTILITY_SCHEMA = {"type": "object", "properties": {k: MAYBE if k in ("usage_kwh", "previous_balance", "current_charges")
+UTILITY_SCHEMA = {"type": "object", "properties": {k: MAYBE if k in ("usage_kwh", "maximum_demand", "previous_balance", "current_charges")
                                                     else {"type": "string"} for k in UTILITY_FIELDS},
                   "required": list(UTILITY_FIELDS)}
 ANSWER_SCHEMA = {"type": "object",
@@ -100,8 +100,11 @@ Write amounts as plain numbers such as 1234.50."""
 UTILITY_PROMPT = """This is a utility bill. Read it and fill in the JSON.
 
 account_number: the customer account number
+tariff: the tariff category, exactly as printed (tarif, kategori tarif)
 period_start and period_end: first and last day of the billing period, exactly as printed
-usage_kwh: total energy used in kWh, number only
+usage_kwh: total energy used in this billing period in kWh, number only (jumlah penggunaan). Not a meter reading, not one block, not an average, not an amount in RM
+thermal_usage: only on a bill for gas, LPG, steam or chilled water: the total quantity used in this billing period with its printed unit, such as 1520 MMBtu, 850 tonne or 42000 RTh. Not a price, not a meter reading, not a contract or minimum quantity. Empty on electricity and water bills
+maximum_demand: the highest power of this billing period in kW, number only (kehendak maksimum, or the meter row with the unit kW). Not the declared load (beban diisytiharkan) and not the highest ever (tertinggi)
 previous_balance: amount carried over from earlier bills (baki terdahulu)
 current_charges: charges for this bill only (caj semasa)
 due_date: the date payment is due, exactly as printed
@@ -190,6 +193,7 @@ class LocalAI:
         # trust_env=False: never send documents through a system proxy.
         self.http = httpx.Client(base_url=settings.ollama_url, trust_env=False,
                                  timeout=httpx.Timeout(settings.ai_timeout_seconds, connect=3))
+        self.model = ""  # the model in use, known after status()
         self.calls: list[dict] = []
         self.watch = None  # called with the unfinished answer while the AI writes it, to show progress
 
@@ -207,11 +211,27 @@ class LocalAI:
             models = self.http.get("/api/tags", timeout=3).json().get("models", [])
         except (httpx.HTTPError, ValueError):
             return {"ready": False, "problem": "Ollama is not running. Open the Ollama app, then wait a few seconds."}
-        match = next((m for m in models if m.get("name") in (self.s.model, self.s.model + ":latest")), None)
+        by_name = {m.get("name"): m for m in models}
+        named = lambda name: name and (by_name.get(name) or by_name.get(name + ":latest"))
+        self.model = self.s.fast_model if named(self.s.fast_model) else self.s.model
+        match = named(self.model)
         if not match:
             return {"ready": False, "version": version,
                     "problem": f"The model {self.s.model} is not installed. Run: ollama pull {self.s.model}"}
-        return {"ready": True, "version": version, "model": self.s.model, "digest": match.get("digest", "")[:12]}
+        return {"ready": True, "version": version, "model": self.model, "digest": match.get("digest", "")[:12]}
+
+    def _chosen(self) -> str:
+        """The faster build of the AI when it is installed, otherwise the usual model."""
+        if not self.s.fast_model:
+            return self.s.model
+        if not self.model:
+            self.status()
+        return self.model or self.s.model
+
+    def _options(self, **more) -> dict:
+        """The same for every call. With another num_ctx or draft_num_predict Ollama loads the model a second time."""
+        draft = {"draft_num_predict": self.s.draft_tokens} if self.s.fast_model and self._chosen() == self.s.fast_model else {}
+        return {"num_ctx": self.s.context_tokens, **draft, **more}
 
     def _ask(self, prompt: str, image: str | None, schema: dict, usable, system: str = SYSTEM, watch=None) -> dict:
         """image=None asks about text only. watch: see __init__. The answer is the same with and without it."""
@@ -222,9 +242,8 @@ class LocalAI:
                 ("words", f"{prompt}\n\nReply with only this JSON, filled in:\n{shape}", None))
         problem = ""
         for name, text, fmt in ways:
-            body = {"model": self.s.model, "stream": watch is not None, "think": False, "keep_alive": f"{self.s.ai_keep_minutes}m",
-                    "options": {"temperature": 0, "num_ctx": self.s.context_tokens,
-                                "num_predict": self.s.max_answer_tokens},
+            body = {"model": self._chosen(), "stream": watch is not None, "think": False, "keep_alive": f"{self.s.ai_keep_minutes}m",
+                    "options": self._options(temperature=0, num_predict=self.s.max_answer_tokens),
                     "messages": [{"role": "system", "content": system},
                                  {"role": "user", "content": text, **({"images": [image]} if image else {})}]}
             if fmt:
@@ -241,14 +260,15 @@ class LocalAI:
             except ValueError as exc:
                 raise AIFailed("Ollama sent a reply that could not be read.") from exc
             if response.status_code == 404:
-                raise AIUnavailable(f"The model {self.s.model} is not installed.")
+                missing, self.model = body["model"], ""  # look again next time: the usual model may still be there
+                raise AIUnavailable(f"The model {missing} is not installed.")
             if response.status_code != 200:
                 raise AIFailed(f"Ollama reported an error: {response.text[:200]}")
             if reply.get("error"):
                 raise AIFailed(f"Ollama reported an error: {str(reply['error'])[:200]}")
             message = reply.get("message") or {}
             content = message.get("content") or ""
-            self.calls.append({"way": name, "model": self.s.model,
+            self.calls.append({"way": name, "model": body["model"],
                                "seconds": round(time.perf_counter() - started, 2),
                                "done_reason": reply.get("done_reason"),
                                "answer_tokens": reply.get("eval_count"),
@@ -322,10 +342,10 @@ class LocalAI:
     def load(self) -> None:
         """Put the model in memory before the first document, or keep it there. Asks nothing.
 
-        num_ctx must be the same as in _ask, otherwise Ollama loads the model a second time."""
+        The options must be the same as in _ask, otherwise Ollama loads the model a second time."""
         try:
-            self.http.post("/api/generate", json={"model": self.s.model, "keep_alive": f"{self.s.ai_keep_minutes}m",
-                                                  "options": {"num_ctx": self.s.context_tokens}})
+            self.http.post("/api/generate", json={"model": self._chosen(), "keep_alive": f"{self.s.ai_keep_minutes}m",
+                                                  "options": self._options()})
         except httpx.HTTPError:
             pass  # reading a document reports the problem
 
@@ -335,8 +355,8 @@ class LocalAI:
         prompt, schema = page_question(None, self.s.short_answers)
         try:
             self.http.post("/api/chat", json={
-                "model": self.s.model, "stream": False, "think": False, "keep_alive": f"{self.s.ai_keep_minutes}m", "format": schema,
-                "options": {"temperature": 0, "num_ctx": self.s.context_tokens, "num_predict": 4},
+                "model": self._chosen(), "stream": False, "think": False, "keep_alive": f"{self.s.ai_keep_minutes}m", "format": schema,
+                "options": self._options(temperature=0, num_predict=4),
                 "messages": [{"role": "system", "content": SYSTEM},
                              {"role": "user", "content": prompt, "images": [encode(image, 600)]}]})
         except httpx.HTTPError:
@@ -345,6 +365,6 @@ class LocalAI:
     def unload(self) -> None:
         """Free the memory the model uses."""
         try:
-            self.http.post("/api/generate", json={"model": self.s.model, "keep_alive": 0}, timeout=5)
+            self.http.post("/api/generate", json={"model": self._chosen(), "keep_alive": 0}, timeout=5)
         except httpx.HTTPError:
             pass

@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from PIL import Image
 
-from .. import __version__, asking, company_rules, evidence, export, ingest, periods, trials
+from .. import __version__, asking, backup, company_rules, energy, evidence, export, history, ingest, periods, savings, trials
 from ..ai import UTILITY_FIELDS, AIFailed, AIUnavailable, LocalAI
 from ..config import Settings, load
 from ..db import NO_FOLDER, STATES, Store
@@ -39,6 +39,10 @@ def display_money(value) -> str:
         return value or ""
 
 
+def display_time(value: str) -> str:
+    return f"{display_date(value[:10])} {value[11:16]}" if value else ""
+
+
 def icon(name: str) -> Markup:
     return Markup(f'<svg aria-hidden="true" class="icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
                   f'stroke-linejoin="round"><use href="/static/icons.svg?v={__version__}#{escape(name)}"/></svg>')
@@ -46,8 +50,9 @@ def icon(name: str) -> Markup:
 
 def create_app(settings: Settings | None = None, start_worker: bool = True) -> FastAPI:
     settings = settings or load()
+    restored = backup.finish_restore(settings.data_dir)
     store = Store(settings.data_dir)
-    worker = Worker(store, settings)
+    worker, saver = Worker(store, settings), backup.Backup(store)
 
     phone_folder = [NO_FOLDER]  # where photos from the phone go; chosen when the QR code is opened
 
@@ -65,18 +70,20 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
     async def lifespan(app):
         if start_worker:
             worker.start()
+            saver.start()
             worker.prepare()
         yield
         phone.close()
         worker.stop()
+        saver.stop()
         if start_worker and settings.ai_enabled:
             await run_in_threadpool(worker.free_memory)
 
     app = FastAPI(title="HESB Lens", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.store, app.state.worker, app.state.settings, app.state.phone = store, worker, settings, phone
+    app.state.store, app.state.worker, app.state.settings, app.state.phone, app.state.backup = store, worker, settings, phone, saver
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.filters.update(day=display_date, money=display_money)
+    templates.env.filters.update(few=energy.few_digits, two=energy.two_places, day=display_date, money=display_money, moment=display_time, size=backup.size_words, years=savings.years, month=energy.month_name, zip=zip)
     templates.env.globals.update(version=__version__, state_names=export.STATE_NAMES, type_names=export.TYPES,
                                  labels=LABELS, money_fields=MONEY_FIELDS, icon=icon)
 
@@ -110,7 +117,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         """What the menu and the bar at the top need on every page."""
         found, folder = store.folders(), chosen(request)
         name = "All folders" if folder is None else next((f["name"] for f in found if f["id"] == folder), export.NO_FOLDER)
-        return {"counts": store.counts(folder), "folders": found, "folder": folder, "folder_name": name,
+        return {"counts": store.counts(folder), "folders": found, "folder": folder, "folder_name": name, "backup": saver.state(),
                 "loose": sum(store.counts(NO_FOLDER).values()) if found else 0}
 
     def page(request: Request, name: str, **values):
@@ -128,7 +135,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                                           "title": "Page not found", "text": "This document may have been deleted."}, status_code=404)
 
     def dashboard(folder: int | None) -> dict:
-        """What the overview shows. Only approved receipts count as spending."""
+        """What the overview shows. Only approved documents count, as spending and as energy."""
         counts, docs = store.counts(folder), export.load(store, True, folder)
         currency = Counter(d["currency"] for d in docs).most_common(1)[0][0] if docs else settings.default_currency
         by_month = {m: float(v[1]) for (m, c), v in export.totals(docs, export.month_of).items() if c == currency}
@@ -145,7 +152,8 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
             pct = round(counts[state] / read * 100, 1) if read else 0
             parts.append({"name": export.STATE_NAMES[state], "count": counts[state], "pct": pct, "start": round(start, 1), "colour": colour})
             start += pct
-        return {"read": read, "currency": currency, "spent": sum(by_month.values()), "months": months,
+        e = energy.report(docs, settings.grid)
+        return {"e": e, "places": store.energy_places(folder), "limits": store.limit_warnings(folder), "bills_waiting": store.bills_waiting(folder), "read": read, "currency": currency, "spent": sum(by_month.values()), "months": months,
                 "hidden": round(sum(v for m, v in by_month.items() if m not in {x["key"] for x in months}), 2), "parts": parts,
                 "share": round(parts[0]["pct"]), "todo": store.documents("review", limit=3, folder=folder)[0], "latest": store.documents(limit=3, folder=folder)[0],
                 "found": store.item_count(folder)}
@@ -219,7 +227,40 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
 
     @app.get("/settings")
     def preferences(request: Request):
-        return page(request, "settings.html", settings=settings, without_ai=worker.without_ai)
+        return page(request, "settings.html", settings=settings, without_ai=worker.without_ai, ai_name=worker.ai_status().get("model") or settings.model)
+
+    # --- the backup in a second place ---
+    def backup_answer(request: Request, problem: str = ""):
+        return page(request, "backup.html", problem=problem, backups=saver.backups(), places=saver.suggestions(), restored=restored, documents=sum(store.counts().values()))
+
+    @app.get("/backup")
+    def backup_page(request: Request):
+        return backup_answer(request)
+
+    @app.post("/backup/place")
+    def backup_place(request: Request, place: str = Form("", max_length=400), other: str = Form("", max_length=400)):
+        problem = saver.choose(other if other.strip() else place)
+        return backup_answer(request, problem) if problem else RedirectResponse("/backup", 303)
+
+    @app.post("/backup/stop")
+    def backup_stop():
+        saver.forget()
+        return RedirectResponse("/backup", 303)
+
+    @app.post("/backup/now")
+    def backup_now():
+        saver.ask()
+        return RedirectResponse("/backup", 303)
+
+    @app.post("/backup/restore")
+    def backup_restore(request: Request, file: str = Form("", max_length=100)):
+        problem = saver.prepare(file)
+        return backup_answer(request, problem) if problem else RedirectResponse("/backup", 303)
+
+    @app.post("/backup/restore/cancel")
+    def backup_cancel():
+        saver.cancel()
+        return RedirectResponse("/backup", 303)
 
     def where_is(doc_id: int | None) -> str:
         """", in the folder Staff meals" for a document that is in a folder."""
@@ -296,7 +337,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return {"version": __version__, "explaining": 0 if worker.without_ai else store.unexplained(), "explained": store.explained(doc) if doc else None,
                 "second": 0 if worker.without_ai else store.second_waiting(), "looked": not store.second_waiting(doc) if doc else None,
                 "counts": store.counts(), "now": store.reading_now(), "first": first_views(), "ai": worker.ai_status(), "starting": worker.starting(), "without_ai": worker.without_ai,
-                "phone": phone.state()}
+                "phone": phone.state(), "backup": saver.state()}
 
     @app.post("/ai")
     def ai_mode(use: str = Form(...)):
@@ -365,12 +406,20 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         found = [(d, some) for d, some in store.warnings(settings.default_currency) if now is None or d["folder_id"] == now]
         rules = [{**r, "text": company_rules.words_for(r, settings.default_currency)} for r in store.rules()]
         return page(request, "checks.html", found=found[:200], hidden=max(0, len(found) - 200), rules=rules, kinds=company_rules.KINDS, groups=GROUPS, every=company_rules.EVERY,
+                    limits=store.limit_warnings(now),
                     problem=problem if problem in {company_rules.clean(k, "")[1] for k in company_rules.KINDS} else "")
 
     @app.post("/checks/{doc_id}/fine")
     def fine(doc_id: int, warning: str = Form(...), back: str = Form("")):
-        store.dismiss(doc_id, warning)
-        return RedirectResponse(f"/documents/{doc_id}" if back == "document" else "/checks", 303)
+        store.dismiss(doc_id, warning, settings.default_currency)
+        return RedirectResponse(f"/documents/{doc_id}" if back == "document" else "/energy" if back == "energy" else "/checks", 303)
+
+    @app.get("/history")
+    def all_history(request: Request, step: str = "", p: int = 1):
+        """What happened to all documents of the open folder, newest first, also to the ones that were deleted."""
+        step, p = step if step in history.STEPS else "", max(1, p)
+        found, total = store.newest_history(chosen(request), step, PER_PAGE, (p - 1) * PER_PAGE)
+        return page(request, "history.html", events=found, total=total, step=step, steps=history.STEPS, p=p, last=max(1, -(-total // PER_PAGE)))
 
     @app.post("/rules")
     def make_rule(folder: int = Form(company_rules.EVERY), kind: str = Form(""), value: str = Form(""), group: str = Form("")):
@@ -499,12 +548,111 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
                 out.append("")
         return (out[1], out[0]) if all(out) and out[0] > out[1] else (out[0], out[1])
 
+    def twelve_months(request: Request, last: str) -> dict:
+        """What the Energy page and its printed report both show."""
+        now = chosen(request)
+        made, unit = store.production(now)
+        docs = export.load(store, False, now)
+        waiting = sum(d["doc_type"] == "utility_bill" and d["state"] != "approved" for d in docs)
+        e = energy.report([d for d in docs if d["state"] == "approved"], settings.grid, made, last)
+        marked = store.marked_fine()
+        for w in e["unusual"]:
+            w["fine"] = marked.get((w["id"], w["kind"]), "")
+        return {"e": e, "unit": unit, "waiting": waiting, "limits": store.limit_warnings(now), "places": store.energy_places(now, e["last"]) if e["months"] else [], "docs": docs,
+                "buildings": store.intensities(now, settings.grid, e["last"]) if e["months"] else [], "saving": store.savings(now, settings.grid, settings.default_currency)}
+
+    def trail(e: dict, docs: list[dict], gone: list[list[dict]]) -> tuple[list[dict], list[dict]]:
+        """(the history of the bills behind a report, the bills of these months that were deleted)"""
+        by_id, rows, lost = {d["id"]: d["history"] for d in docs}, [], []
+        when = lambda events, *steps: next((x["at"] for x in reversed(events) if x["step"] in steps), "")
+        for b in sorted(e["bills"], key=lambda b: (b["month"], b["id"])):
+            events = by_id[b["id"]]
+            rows.append({"id": b["id"], "added": when(events, "added"), "read": when(events, "read", "second"), "approved": when(events, "approved"),
+                         "changes": [x for x in events if x["who"] == history.PERSON and x["step"] not in ("added", "approved")]})
+        for events in gone:
+            end = events[-1]
+            had = {x["what"]: x["before"] for x in end["rows"]}
+            month = had.get(LABELS["period_end"], "")[:7]
+            if had and (not month or e["first"] <= month <= energy.month_text(energy.number(e["last"]) + 1)):
+                lost.append({**end, "seller": had.get(LABELS["seller"], ""), "start": had.get(LABELS["period_start"], ""), "end": had.get(LABELS["period_end"], ""),
+                             "use": " ".join(x for x in (f"{had[LABELS['usage_kwh']]} kWh" if had.get(LABELS["usage_kwh"]) else "", had.get(LABELS["thermal_usage"], "")) if x)})
+        return rows, lost
+
+    @app.get("/energy")
+    def energy_page(request: Request, last: str = "", problem: int = 0):
+        """Twelve months of energy from the approved bills, in GJ, with carbon and energy per unit made."""
+        place = one_place(request)
+        return page(request, "energy.html", problem=problem, month_name=energy.month_name, kinds=energy.BUILDINGS, place=place,
+                    building=store.buildings(place).get(place) if place is not None else None, **twelve_months(request, last))
+
+    def one_place(request: Request) -> int | None:
+        """The place that is open: the folder, or everything while there are no folders. None while several places are shown together."""
+        now = chosen(request)
+        return NO_FOLDER if now is None and not store.folders() else now
+
+    @app.post("/energy/building")
+    def save_building(request: Request, area: str = Form("", max_length=30), kind: str = Form("other"), last: str = Form("")):
+        place, (value, fine) = one_place(request), energy.clean_quantity(area)
+        good = fine and place is not None and kind in energy.BUILDINGS and (not value or float(value) > 0)
+        if good:
+            store.save_building(place, value, kind)
+        return RedirectResponse("/energy?" + urlencode({"last": last[:7]} | ({} if good else {"problem": 2})) + "#building", 303)
+
+    def measures_page(request: Request, form: dict, problem: str = "", status_code: int = 200):
+        response = page(request, "measures.html", s=store.savings(chosen(request), settings.grid, settings.default_currency), form=form, problem=problem, categories=savings.CATEGORIES,
+                        types=savings.TYPES, statuses=savings.STATUSES, units=savings.UNITS)
+        response.status_code = status_code
+        return response
+
+    @app.get("/energy/measures")
+    def measures(request: Request, edit: int = 0):
+        """The energy-saving measures with cost, saving and payback."""
+        old = next((m for m in store.measures() if m["id"] == edit), None)
+        return measures_page(request, old or {**savings.BLANK, "folder_id": chosen(request)})
+
+    @app.post("/energy/measures")
+    async def save_measure(request: Request):
+        form = dict(await request.form())
+        number = lambda name: int(form[name]) if str(form.get(name, "")).isdigit() else 0
+        m, problem = savings.clean(form)
+        if not problem and store.folders() and not str(form.get("folder", "")).isdigit():
+            problem = "Choose the folder of the place."
+        if not problem and not store.save_measure(m, number("folder"), number("id")):
+            problem = "This measure or its folder was deleted, so nothing was saved."
+        if problem:
+            return measures_page(request, {**m, "id": number("id"), "folder_id": number("folder") if form.get("folder") else None}, problem, 400)
+        return RedirectResponse("/energy/measures", 303)
+
+    @app.post("/energy/measures/{measure_id}/delete")
+    def delete_measure(measure_id: int):
+        store.delete_measure(measure_id)
+        return RedirectResponse("/energy/measures", 303)
+
+    @app.get("/energy/report")
+    def energy_report(request: Request, last: str = ""):
+        """The same twelve months, made for printing or saving as PDF, with every bill behind them."""
+        shown = twelve_months(request, last)
+        rows, lost = trail(shown["e"], shown["docs"], store.deleted(chosen(request))) if shown["e"]["months"] else ([], [])
+        return page(request, "energy-report.html", organisation=settings.organisation, today=date.today().isoformat(), trail=rows, lost=lost, **shown)
+
+    @app.post("/energy/production")
+    def save_production(request: Request, unit: str = Form("", max_length=60), last: str = Form(""), month: list[str] = Form([]), quantity: list[str] = Form([])):
+        good, bad = {}, False
+        for m, text in zip(month, quantity):
+            value, fine = energy.clean_quantity(text)
+            if fine and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m):
+                good[m] = value
+            else:
+                bad = True  # the figure that was stored for this month stays
+        store.save_production(chosen(request), unit, good)
+        return RedirectResponse("/energy?" + urlencode({"last": last[:7]} | ({"problem": 1} if bad else {})) + "#months", 303)
+
     @app.get("/reports")
     def reports(request: Request, start: str = "", end: str = ""):
         start, end = period(start, end)
         docs, undated = export.in_period(export.load(store, True, chosen(request)), start, end)
         return page(request, "reports.html", start=start, end=end, undated=undated,
-                    corrections=sum(len(d["corrections"]) for d in docs), **overview(docs))
+                    energy_bills=any(d["doc_type"] == "utility_bill" for d in docs), corrections=sum(len(d["corrections"]) for d in docs), **overview(docs))
 
     @app.get("/report")
     def report(request: Request, start: str = "", end: str = "", doc: int = 0, all: int = 0):
@@ -529,7 +677,7 @@ def create_app(settings: Settings | None = None, start_worker: bool = True) -> F
         return workbook("HESB-Lens-power-bi.xlsx", True)
 
     def workbook(name: str, only_approved: bool, start: str = "", end: str = "", folder: int | None = None):
-        return Response(export.build(store, only_approved, start, end, folder), headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        return Response(export.build(store, only_approved, start, end, folder, settings.grid, settings.default_currency), headers={"Content-Disposition": f'attachment; filename="{name}"'},
                         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
     return app

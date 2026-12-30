@@ -47,7 +47,7 @@ def test_each_folder_shows_only_its_own_receipts(two):
     two.get("/folders/all/open")
     everything = two.get("/documents").text
     assert RECEIPT["seller"] in everything and CAFE["seller"] in everything and "<th>Folder</th>" in everything
-    assert two.get("/folders/0/open").status_code == 200 and "No receipts here" in two.get("/documents").text
+    assert two.get("/folders/0/open").status_code == 200 and "No documents here" in two.get("/documents").text
 
 
 def test_approving_all_ready_receipts_stays_in_the_open_folder(two):

@@ -67,5 +67,5 @@ CAFE = {"doc_type": "receipt", "seller": "RESTORAN SELERA CONTOH", "address": "N
                   {"description": "ROTI CANAI", "quantity": "1", "unit_price": "1.80", "amount": "1.80"}]}  # total has two digits swapped on purpose
 BILL = {"doc_type": "utility_bill", "seller": "CONTOH TENAGA SDN BHD", "address": "1, JALAN CONTOH, 50000 KUALA LUMPUR", "date": "05/11/2026",
         "number": "CT-88120045", "currency": "MYR", "subtotal": "", "tax": "", "total": "187.85", "items": []}
-BILL_DETAILS = {"account_number": "220045678901", "period_start": "04/10/2026", "period_end": "03/11/2026", "usage_kwh": "312",
+BILL_DETAILS = {"account_number": "220045678901", "period_start": "04/10/2026", "period_end": "03/11/2026", "usage_kwh": "312", "tariff": "", "maximum_demand": None,
                 "previous_balance": "48.20", "current_charges": "139.65", "due_date": "04/12/2026"}

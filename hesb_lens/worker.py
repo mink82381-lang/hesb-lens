@@ -14,7 +14,7 @@ from .ai import AIFailed, AIUnavailable, LocalAI, written_so_far
 from .config import Settings
 from .db import Store
 from .ingest import Rejected
-from .pipeline import first_view, normalise, prepare, read_document, tidy_seller
+from .pipeline import first_view, normalise, prepare, read_document, read_page, tidy_seller
 from .understand import Explained, explain
 
 log = logging.getLogger(__name__)
@@ -149,7 +149,7 @@ class Worker(threading.Thread):
         early = []
         for image in pictures.result():
             try:
-                early.append((image, self.ai.read_page(image)))
+                early.append((image, read_page(self.ai, image, [answer for _, answer in early])))
             except AIFailed as exc:
                 early.append((image, exc))
         ready = job.result()
@@ -206,7 +206,7 @@ class Worker(threading.Thread):
         if doc is None:
             return False
         try:
-            found = explain(self.ai, doc["doc_type"], doc["seller"], doc["names"], doc["unproven"])
+            found = explain(self.ai, doc["doc_type"], doc["seller"], doc["names"], doc["unproven"], doc["lines"])
         except AIUnavailable:
             self._checked = 0
             return False

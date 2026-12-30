@@ -43,7 +43,7 @@ NEW = {
 def main() -> None:
     ai, seconds = LocalAI(load()), 0.0
     for title, sets in (("first", FIRST), ("new", NEW)):
-        names = groups = total = 0
+        names = groups = total = doubts = 0
         for seller, items in sets.items():
             found = explain(ai, "receipt", seller, [i[0] for i in items])
             seconds += sum(c["seconds"] for c in found.calls)
@@ -51,10 +51,13 @@ def main() -> None:
                 english, group = found.items.get(name, ("", ""))
                 a = any(w in (english or name).lower() for w in words.split("/"))
                 b = group in right.split("/")
+                if name in found.doubts:
+                    doubts += 1
+                    print(f"  DOUBT {name}: {english} | {found.doubts[name]}")
                 names, groups, total = names + a, groups + b, total + 1
                 if not (a and b):
                     print(f"  {name}: {english or '(same)'} | {group or 'no group'}{' (word list)' if hints([name]) else ''}")
-        print(f"{title}: English {names} of {total}, group {groups} of {total}")
+        print(f"{title}: English {names} of {total}, group {groups} of {total}, meaning in doubt {doubts}")
     print(f"{seconds:.1f} s")
 
 

@@ -68,7 +68,7 @@ form.note{background:#eef5ff;border-color:#d2e4ff;color:#24466f}
 .trio{display:grid;grid-template-columns:1fr 90px 1.5fr;gap:12px;margin-top:18px;font-weight:580}.trio input,.trio select{font-weight:400;margin-top:4px}
 .items td{padding:4px 3px;vertical-align:top}.items th{padding:3px 6px}.items td:first-child{width:50%;min-width:180px}.items td input{min-width:62px}.items tr.active{background:#f3f0ff}
 .remove{font-size:1.2rem;line-height:1;padding:8px 10px;color:var(--soft)}
-.english{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:4px;margin:4px 0 8px}.english input,.english select{font-size:.88rem;padding:4px 8px;color:var(--soft)}
+.english{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:4px 0 8px}.items .doubt{margin:-2px 0 8px;font-size:.84rem;color:#8a4b00}.english{align-items:start}.english textarea{field-sizing:content;resize:none;min-height:0;line-height:1.35}.english textarea,.english select{font-size:.88rem;padding:4px 8px;color:var(--soft)}
 .save{position:sticky;bottom:0;display:flex;gap:10px;padding:16px 0;margin-top:12px;background:linear-gradient(#fff0,#fff 24%)}
 .ask{margin-top:20px;padding:18px 22px}.work .ask h2{margin-top:0}.ask form{display:flex;gap:10px;max-width:680px}#reply mark{background:var(--warn-bg);color:var(--warn);padding:1px 8px;border-radius:99px}
 .history{margin-top:20px}.history time{color:var(--soft);font-size:.86rem}
@@ -152,3 +152,44 @@ summary{cursor:pointer;color:var(--violet);font-weight:580;padding:9px 12px;bord
 form.note.odd{background:#fff6e9;border-color:#f6dfc0;color:#5a3d16;flex-wrap:nowrap}
 .new-rule{display:flex;flex-wrap:wrap;gap:14px 18px;align-items:end;margin-top:14px;padding:18px 20px}.new-rule label{display:grid;gap:5px;font-weight:580;flex:1 1 190px}.new-rule input,.new-rule select{font-weight:400;height:44px}
 @media screen and (max-width:640px){.asking form{grid-template-columns:1fr}.bars li{grid-template-columns:minmax(0,1fr) max-content}.bars meter{grid-column:1/3;grid-row:2}.odd-one form,form.note.odd{flex-wrap:wrap}}
+/* energy */
+.metrics+.charts{margin-top:14px}
+.until{display:flex;gap:8px;align-items:center}.until label{display:flex;gap:8px;align-items:center;white-space:nowrap}.work .until select{width:auto}
+.gaps{margin-top:14px;padding:16px 22px}.work .gaps h2{margin:0 0 6px}.gaps ul{margin:0;padding-left:20px}.gaps li{margin:5px 0}.gaps a,#months td a{color:var(--violet);font-weight:580}
+.made{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.made label{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#months td{padding:7px 14px}#months th{padding:10px 14px}#months .amount{width:110px}#months tfoot th{border-top:2px solid var(--line);color:var(--ink);font-weight:650}#months>.next{margin-top:16px}#months+.bi{margin-top:22px}
+#months td,#months tfoot th{white-space:nowrap}#months td,#months th{padding-left:10px;padding-right:10px}#months .amount{width:88px}
+.energy-report .graph{break-inside:avoid}.energy-report .months{max-height:230px}.energy-report li{margin:4px 0}.energy-report .totals{margin-top:18px}.energy-report .sum th{border-top:2px solid var(--ink);color:var(--ink);font-weight:650}
+.energy-report .num,.energy-report .when{white-space:nowrap}.energy-report .sum{break-before:avoid}.energy-report .totals+p{margin-top:12px}
+@media print{.energy-report .list td,.energy-report .list th{padding:4px 6px;font-size:8.5pt}.energy-report .bills td,.energy-report .bills th{font-size:7.5pt;padding:3px 5px}.energy-report .months{max-height:190px}}
+/* history */
+.steps{list-style:none;margin:0;padding:6px 18px}.steps li{padding:0}.steps>li{display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,220px);gap:6px 16px;padding:11px 0;border-bottom:1px solid var(--line)}.steps>li:last-child{border:0}
+.steps time{color:var(--soft);font-size:.86rem;white-space:nowrap}.steps p{margin:3px 0 0;color:var(--soft)}.steps ul{margin:4px 0 0;padding-left:18px}.steps ul li{margin:3px 0;overflow-wrap:anywhere}.steps small{color:var(--soft)}.steps span{overflow-wrap:anywhere}.steps span small{display:block}.steps span a{color:var(--violet);font-weight:580}
+.steps details{margin-top:4px}.steps summary{padding:3px 8px;margin-left:-8px;display:inline-block}
+.trail td>div+div{margin-top:3px}
+@media screen and (max-width:800px){.steps>li{grid-template-columns:1fr}}
+@media print{.report .steps{padding:0}.report .steps>li{grid-template-columns:120px minmax(0,1fr);break-inside:avoid-page;padding:6px 0;font-size:9.5pt}}
+.report header>div p{text-align:left}.energy-report .totals tr:last-child>*{border-bottom:0}
+
+/* energy per square metre and energy-saving measures */
+.charts.lower{margin-top:14px}.area{margin-top:12px}.area+.area{border-top:1px solid var(--line);padding-top:12px}.work .perarea p{margin:.3rem 0}.work .perarea>p .button{margin-top:8px;display:inline-flex;color:var(--ink)}#months .made{margin-top:14px}
+.big b{font:700 1.7rem Jakarta,Inter,sans-serif;letter-spacing:-.04em;color:var(--ink)}.stars{color:#a96700;letter-spacing:.06em;margin-left:8px;white-space:nowrap}.stars i{color:#d8d6e6;font-style:normal}
+.perarea form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:10px;align-items:end;margin-top:14px}.perarea label,.measure label{display:grid;gap:5px;font-weight:580;align-content:start}.perarea input,.perarea select{font-weight:400;height:44px}
+.measured td small{display:block;color:var(--soft);font-size:.84rem;margin-top:2px;white-space:normal}.measured td:first-child{min-width:215px}.work .panel.measured th,.work .panel.measured td{padding-left:11px;padding-right:11px}.work .panel.measured th:first-child,.work .panel.measured td:first-child{padding-left:17px}.measured .plain{padding:9px 8px}.measured .next{flex-wrap:nowrap;gap:0}.measured tr.now{background:#f3f0ff}.panel.measured{margin-top:14px}
+.measure{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;padding:20px 22px}.measure .wide{grid-column:1/3}.measure input,.measure select{font-weight:400;height:44px}.pair{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
+.work .measure .tick{display:flex;align-items:center;gap:10px;align-self:end;height:44px;font-weight:500}.measure .tick input{width:18px;height:18px;accent-color:var(--violet)}
+.report .measured td:first-child{min-width:0}.energy-report .measured th{white-space:normal;vertical-align:bottom}.report h3{margin:18px 0 8px}
+@media screen and (max-width:800px){.measure,.perarea form{grid-template-columns:minmax(0,1fr)}.measure .wide{grid-column:1}}
+@media print{.energy-report .measured td,.energy-report .measured th{font-size:7.5pt;padding:3px 5px}}
+
+/* backup */
+.note a{font-weight:600;text-decoration:underline;text-underline-offset:3px}.note[hidden]{display:none}
+.saved{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:20px 22px;margin-bottom:14px}.saved>.icon{width:44px;height:44px;padding:11px;border-radius:13px;grid-row:span 2;color:var(--good);background:var(--good-bg)}
+.saved b{font:700 1.2rem Jakarta,Inter,sans-serif;letter-spacing:-.03em}.saved p{grid-column:2}.saved form{grid-row:1/3;grid-column:3}.saved.bad>.icon{color:var(--bad);background:var(--bad-bg)}.saved.soon>.icon,.saved.off>.icon{color:var(--warn);background:var(--warn-bg)}
+.places{padding:20px 22px;display:grid;gap:12px}.places label.spot{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}.places label.spot:hover{background:#f8f7ff}.places .spot input{width:18px;height:18px;flex:none;accent-color:var(--violet)}.places .spot small{display:block}
+.places label:not(.spot){display:grid;gap:5px;font-weight:580}.places label input[type=text]{font-weight:400;height:44px}.places .button{justify-self:start}
+.copies form{display:grid;justify-items:end;gap:4px}.copies form small{max-width:270px;text-align:right;color:var(--bad)}.copies td small{display:block;color:var(--soft)}
+@media screen and (max-width:800px){.saved{grid-template-columns:auto minmax(0,1fr)}.saved form{grid-row:auto;grid-column:1/3;margin-top:10px}}
+.work main>.note{margin:0 0 16px}.work .places+.note{margin-top:14px}.saved b,.copies .plain{white-space:nowrap}
+@media screen and (max-width:800px){.work .copies th,.work .copies td{padding-left:8px;padding-right:8px}.saved b{white-space:normal}}
+.now,.saved p,.places .spot small{overflow-wrap:anywhere}.places .spot span{min-width:0}

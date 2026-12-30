@@ -124,10 +124,85 @@ def test_the_page_settles_an_answer_but_a_sign_of_misreading_still_asks_for_a_se
     from hesb_lens.pipeline import _in_doubt
     assert not _in_doubt(clear(), [])
     assert not _in_doubt(clear(total=field("10.00", reason="It is printed as the total and the cash less the change gives it.", proposed="10.0")), [])
-    assert _in_doubt(clear(total=field("10.00", proposed="19.00")), [])
+    assert not _in_doubt(clear(total=field("10.00", reason="The cash less the change gives it. The AI first read: 19.00", proposed="19.00")), [])
+    assert _in_doubt(clear(total=field("10.00", REVIEW, f"{proof.PAGE_GIVES} The AI read 19.00, which is not printed.", proposed="19.00")), [])
+    assert _in_doubt(clear(total=field("19.00", REVIEW, evidence.NO_AMOUNT)), [])
     assert _in_doubt(clear(tax=field("13.30", REVIEW, "This amount was not found in the printed text.")), [])
     assert _in_doubt(clear(date=field("2026-12-01", reason=evidence.WITH_TIME)), [])
 
 
 def test_payment_is_money_that_was_paid():
     assert proof.cash_minus_change(page("TOTAL 15.90", "PAYMENT : 50.00", "CHANGE 34.10")) == {Decimal("15.90")}
+
+
+def test_amounts_beside_the_wrong_names_stop_a_receipt_although_the_sum_is_right():
+    lines = page("4x Ceiling Fan 8980", "Installation (NEC 314.52)", "2x 200A Panel Upgrade $1450", "3x AFCI Breakers(2-pole) $420", "5.5x Labor (5.5 hours) $1210")
+    row = lambda name, amount: item(amount, VERIFIED, name)
+    wrong = [row("4x Ceiling Fan", "980.00"), row("Installation (NEC 314.52)", "1450.00"), row("2x 200A Panel Upgrade", "420.00"), row("3x ACFI Breakers (2-pole)", "1210.00")]
+    assert evidence.shifted(wrong, lines) == {2: 2, 3: 3}
+    right = [row("4x Ceiling Fan Installation", "980.00"), row("2x 200A Panel Upgrade", "1450.00"), row("3x AFCI Breakers (2-pole)", "420.00"), row("5.5x Labor (5.5 hours)", "1210.00")]
+    assert evidence.shifted(right, lines) == {}
+    items = [{**i, "status": REVIEW, "reason": evidence.SHIFTED} if n in (2, 3) else i for n, i in enumerate(wrong)]
+    assert proof.items_proven(clear(total=field("4060.00"), tax=field(""), subtotal=field("4060.00")), items)
+    assert proof.stops(clear(total=field("4060.00"), tax=field("")), items)[1] == {2, 3}
+
+
+def test_a_small_doubt_that_the_other_numbers_answer_loses_its_mark():
+    fields = clear(tax=field("1.00", REVIEW, evidence.NO_AMOUNT), seller=field("A SDN BHD", REVIEW, f"{evidence.CORRECTED} The AI read: A SUN BHD"))
+    items = [{**item("4.00"), "reason": evidence.NO_AMOUNT}, {**item("5.00"), "reason": evidence.NOT_BESIDE}]
+    proof.settle_small(fields, items)
+    assert {fields["tax"]["status"], fields["seller"]["status"], *(i["status"] for i in items)} == {VERIFIED}
+    fields = clear(tax=field("1.50", REVIEW, evidence.NO_AMOUNT), number=field("12", REVIEW, "This exact number was not found in the printed text."))
+    items = [{**item("4.00"), "reason": evidence.SHIFTED}, {**item("5.00"), "reason": evidence.NOT_BESIDE}]
+    proof.settle_small(fields, items)
+    assert {fields["tax"]["status"], fields["number"]["status"], *(i["status"] for i in items)} == {REVIEW}
+
+
+def test_cents_without_a_zero_are_an_amount():
+    assert evidence.amounts("TAX 6% .21") == [Decimal("0.21")]
+    assert evidence.amounts("NO.21 JALAN 3.21.") == [Decimal("3.21")]
+
+
+def test_a_code_gets_the_name_printed_below_it():
+    from conftest import lines
+    from hesb_lens import evidence
+    page = lines("Qty Code/Desc Unit Price Total RM", "2 D15 8.90 17.80", "THAI ICE TEA", "1 FR01 12.90 12.90", "BELACAN FRIED RICE", "Total Amount : 30.70")
+    items = [{"description": "D15", "amount": "17.80"}, {"description": "FR01", "amount": "12.90"}]
+    assert evidence.names_below(items, page) == {0: "THAI ICE TEA", 1: "BELACAN FRIED RICE"}
+    assert evidence.names_below([items[0], {"description": "BELACAN FRIED RICE", "amount": "12.90"}], page) == {0: "THAI ICE TEA"}
+    # This shop prints the name first, so the line below belongs to the next item.
+    above = lines("SUSU SEGAR", "2 D15 8.90 17.80", "ROTI GANDUM", "1 FR01 12.90 12.90", "Total 30.70")
+    assert evidence.names_below(items, above) == {}
+
+
+def after_sums(total, *texts):
+    lines = page(*texts)
+    found = evidence.check_total(total, lines)
+    fields = {"total": field(total, found.status, found.reason)}
+    proof.settle_total(fields, [], lines)
+    return fields["total"]["status"]
+
+
+def test_the_lines_below_the_subtotal_prove_the_total():
+    dinner = ("SUBTTL 77.00", "%DISC-10% -7.70", "%8 1S9 5.54", "TOTAL 74.84", "Thank you")  # the label of the tax is misread
+    assert after_sums("74.84", *dinner) == VERIFIED
+    assert all(after_sums(wrong, *dinner) == REVIEW for wrong in ("77.00", "7.70", "5.54", "69.30"))
+    assert after_sums("5.98", "Sub Total 6.30", "Transaction (5.00%) (0.32)", "Sub total Aft Disc 5.98", "GST 0.49", "Grand Total 5.98") == VERIFIED
+    assert after_sums("43.10", "Sub Total: 38.00", "Tax: GST 8% 3.19", "Packing Charge 5% 1.90", "Round+ 0.01", "Total: 43.10") == VERIFIED
+    assert after_sums("9.00", "Sub Total 10.00", "Discount 1.00", "Net 9.00", "Service 0.90", "Total 9.90") == REVIEW  # the sum goes on
+    assert not proof.printed_sums(page("Sub Total 10.00", "Discount 1.00", "GST 0.55", "Total 9.90"))  # one amount is wrong
+
+
+def test_the_till_says_what_was_paid_after_rounding():
+    market = ("Sub Total : SGD 3.57", "Net Amount: SGD 3.57", "Rounding Adjusments : SGD -0.02", "Cd: S rG) 3.55", "Tendered: 10.00 Change: 6.45")
+    assert after_sums("3.55", *market) == VERIFIED and after_sums("3.57", *market) == REVIEW
+
+
+def test_an_amount_printed_again_is_not_proof_alone():
+    assert after_sums("130.90", "S$ 130.90", "NETS", "130.90", "change", "130.90") == REVIEW
+
+
+def test_a_till_in_singapore_that_prints_no_currency():
+    from hesb_lens.pipeline import RINGGIT, SINGAPORE
+    assert SINGAPORE.search("10 TAMPINES CENTRAL 1 SINGAPORE 529536") and SINGAPORE.search("TOTAL S$ 130.90")
+    assert not SINGAPORE.search("SINGAPORE NOODLES 8.50") and RINGGIT.search("TOTAL RM 8.50") and RINGGIT.search("TMT DELIGHT SDN. BHD.")

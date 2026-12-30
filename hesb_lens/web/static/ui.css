@@ -63,7 +63,7 @@ kbd{margin-left:auto;border:1px solid var(--line);border-radius:5px;padding:0 4p
 .panel{background:white;border-radius:15px;padding:17px;border:1px solid #e8e9f1;box-shadow:0 2px 5px #35335504;font-size:inherit;min-width:0}
 .panel b{font-weight:620;color:#222239;font-size:1.05em;letter-spacing:-.024em}
 .metric{position:relative;padding:14px}
-.metric>div{gap:8px;color:#575c71;font-size:.94em;white-space:nowrap}
+.metric>div{gap:8px;color:#575c71;font-size:.94em}
 .metric svg.icon{color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,white);width:29px;height:29px;padding:6px;border-radius:8px}
 .metric b{display:block;font-size:2em;letter-spacing:-.055em;margin-top:6px;line-height:1.25}
 .spark{width:43%;position:absolute;bottom:12%;right:9%}
@@ -124,3 +124,15 @@ aside nav{display:block}
 .brand{word-spacing:.12em}
 .into{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px 20px;margin-top:-26px;font-size:.92rem;color:#626779}.into .icon{width:1.2em;height:1.2em}.into select,.work .into select{width:auto;max-width:260px;padding:7px 10px;border:1px solid #d3d2e2;border-radius:9px;background:#fff;font:inherit;color:var(--ink)}
 .folders>small{display:block;color:#7e8195;font-size:.87em;margin:22px 0 9px 7%}.folders nav a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* energy on the overview and the front page */
+.metric small{display:block;color:#74778b}.metric.long b{font-size:1.45em;line-height:1.72}.view .metrics+.charts{margin-top:0}
+.limit meter{width:100%;height:14px;margin:7px 0 5px;display:block}
+.place{margin-top:14px}.place .row span{color:#575c71;min-width:0;overflow-wrap:anywhere}.place .row b{font-variant-numeric:tabular-nums}.limit>.small{color:var(--muted);margin-top:10px}
+.near meter::-webkit-meter-optimum-value{background:#e08a1e}.over meter::-webkit-meter-optimum-value{background:#d3304a}
+meter::-moz-meter-bar{background:#7857ed}.near meter::-moz-meter-bar{background:#e08a1e}.over meter::-moz-meter-bar{background:#d3304a}
+.place.over b{color:#b0243b}.place.near b{color:#8f4d00}
+.ringchart.over .c1{stroke:#d3304a}.ringchart.near .c1{stroke:#e08a1e}
+.months .heat{fill:#e58a2b}.months .odd text.v{fill:#b3541e;font-weight:700}
+.key{display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--violet);margin:0 2px 0 8px}.key.heat{background:#e58a2b}.panel>.keys{padding:8px 0 0}
+.invite{display:flex;align-items:center;gap:16px}.panel.invite>.icon{width:44px;height:44px;padding:11px;border-radius:12px;background:#efecff;color:var(--violet)}.invite>div{flex:1;min-width:0}.invite p{margin:2px 0 0}
+@media(max-width:720px){.invite{flex-wrap:wrap}.view .metric.long b{font-size:1.2em;line-height:1.9}}

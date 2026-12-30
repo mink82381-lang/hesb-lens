@@ -16,10 +16,14 @@ class Settings(BaseModel):
 
     organisation: str = ""          # printed at the top of reports
 
+    grid: str = "Peninsular Malaysia"  # whose electricity it is, for the carbon: Peninsular Malaysia, Sabah or Sarawak
+
     # Image AI (Ollama)
     ai_enabled: bool = True
     ollama_url: str = "http://127.0.0.1:11434"
     model: str = "qwen3.5:4b"
+    fast_model: str = "hesb-qwen3.5-mtp"         # a faster build of the same AI, used instead of model when it is installed
+    draft_tokens: int = Field(6, ge=0, le=16)  # how many word pieces the faster build guesses ahead
     ai_timeout_seconds: int = 300
     ai_keep_minutes: int = Field(30, ge=1)  # how long the AI stays in memory after its last work
     context_tokens: int = 8192

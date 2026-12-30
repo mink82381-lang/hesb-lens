@@ -25,6 +25,11 @@ CORRECTED = "Corrected from the printed text."
 ENDING = "The company ending was read as"
 WITH_TIME = "Printed with the time of the sale."
 RIVAL = "A company name is also printed:"
+NO_AMOUNT = "This amount was not found in the printed text."
+NOT_BESIDE = "The amount is printed, but not next to this name."
+OTHER_NAME = "This amount is on a line with another name."
+ZERO = "The amount is zero, so this may not be an item."
+SHIFTED = "Another item's amount is printed on this line."
 MINUS_REASON = "A minus sign is printed on this line. Check if the amount is negative."
 
 
@@ -149,10 +154,14 @@ def check_date(value: str, lines: list[dict], day_first: bool = True, label: re.
 WHOLE = re.compile(r"(?<![A-Z])(?:RM|MYR|[A-Z]{0,2}\$|USD|SGD|€|£)\s*(\d{1,3}(?:,\d{3})+|\d+)(?![\d%]|[.,]\d)")
 
 
+CENTS = re.compile(r"(?<![\w.])\.(\d\d)(?![\d.])")
+
+
 def amounts(text: str) -> list[Decimal]:
-    """Amounts with cents, and whole ones that carry a currency: $4060, RM 325."""
+    """Amounts with cents, also without the zero before them (.21), and whole ones that carry a currency: $4060, RM 325."""
     return ([Decimal(a.replace(",", "") + "." + b) for a, b in MONEY.findall(text)]
-            + [Decimal(a.replace(",", "") + ".00") for a in WHOLE.findall(text.upper())])
+            + [Decimal(a.replace(",", "") + ".00") for a in WHOLE.findall(text.upper())]
+            + [Decimal("0." + a) for a in CENTS.findall(text)])
 
 
 def _printed(value: Decimal, lines) -> tuple:
@@ -174,7 +183,7 @@ def check_total(value: str, lines: list[dict]) -> Finding:
     decided = page_total(lines)
     if not where:
         hint = f" The page check suggests {decided:.2f}." if decided is not None else ""
-        return Finding(REVIEW, "This amount was not found in the printed text." + hint,
+        return Finding(REVIEW, NO_AMOUNT + hint,
                        _printed(decided, lines)[-1:] if decided is not None else ())
     labelled = [i for i in where if re.search(r"T[O0]TAL|JUMLAH|PAYABLE|AMOUNT|DUE|NET", lines[i]["text"].upper())]
     used = tuple((labelled or list(where))[-1:])
@@ -194,7 +203,7 @@ def check_labelled_money(value: str, lines: list[dict], label: re.Pattern) -> Fi
         return Finding(REVIEW, "This is not a clear amount.")
     where = _printed(wanted, lines)
     if not where:
-        return Finding(REVIEW, "This amount was not found in the printed text.")
+        return Finding(REVIEW, NO_AMOUNT)
     for i in where:
         if label.search(lines[i]["text"].upper()):
             return Finding(VERIFIED, "Printed next to the matching label.", (i,))
@@ -240,11 +249,11 @@ def check_item(item: dict, lines: list[dict]) -> Finding:
         return Finding(REVIEW, f"{qty.normalize():f} x {price:.2f} does not equal {amount:.2f}.")
     where = _printed(amount, lines)
     if not where:
-        return Finding(REVIEW, "This amount was not found in the printed text.")
+        return Finding(REVIEW, NO_AMOUNT)
     if not WORD.search(str(item["description"]).upper()):
         return Finding(REVIEW, "This looks like a code or a number, not an item name.", where[:1])
     if amount == 0:
-        return Finding(REVIEW, "The amount is zero, so this may not be an item.", where[:1])
+        return Finding(REVIEW, ZERO, where[:1])
     best = (0, 0, 0, 0)
     for i in where:
         for j in range(max(0, i - 3), min(len(lines), i + 2)):
@@ -262,6 +271,46 @@ def check_item(item: dict, lines: list[dict]) -> Finding:
             return Finding(REVIEW, MINUS_REASON, (at,), best[0])
         other = [w for w in OWN_NAME.findall(row) if w not in NOT_A_NAME and fuzz.partial_ratio(key(w), name) < 75]
         if best[3] < at and len(other) >= 2:
-            return Finding(REVIEW, "This amount is on a line with another name.", (at,), best[0])
+            return Finding(REVIEW, OTHER_NAME, (at,), best[0])
         return Finding(VERIFIED, "The name and amount are printed together.", (best[2],), best[0])
-    return Finding(REVIEW, "The amount is printed, but not next to this name.", where[:1], best[0])
+    return Finding(REVIEW, NOT_BESIDE, where[:1], best[0])
+
+
+HEADER = re.compile(r"\b(?:QTY|DESC\w*|PRICE|AMOUNT|AMT|CODE|ITEM)\b")
+
+
+def names_below(items: list[dict], lines: list[dict]) -> dict[int, str]:
+    """{item: name} for items whose name is only the shop's code: '2 D15 8.90 17.80' with THAI ICE TEA on the next line.
+
+    Other shops print the name above the code, so the line above must not be a free name."""
+    out, used = {}, {key(i.get("description", "")) for i in items}
+    for n, item in enumerate(items):
+        code, amount = str(item.get("description", "")).strip().upper(), parse_money(item.get("amount"))
+        if WORD.search(code) or not re.fullmatch(r"(?=.*\d)[A-Z0-9-]{2,}", code) or amount is None:
+            continue
+        at = [i for i in _printed(amount, lines) if code in lines[i]["text"].upper().split()]
+        if len(at) != 1 or not 0 < at[0] < len(lines) - 1:
+            continue
+        above, below = (lines[at[0] + d]["text"].strip() for d in (-1, 1))
+        free = WORD.search(above.upper()) and not amounts(above) and not HEADER.search(above.upper()) and key(above) not in used
+        if free or not WORD.search(below.upper()) or amounts(below) or sum_line(below) or HEADER.search(below.upper()) or key(below) in used:
+            continue
+        out[n] = below
+        used.add(key(below))
+    return out
+
+
+def shifted(items: list[dict], lines: list[dict]) -> dict[int, int]:
+    """{item: line} for items that carry each other's amounts. The sum of the document stays right, so only the lines show it.
+
+    A long name that was read as two items moves every amount after it by one."""
+    given, out = [parse_money(i.get("amount")) for i in items], {}
+    for n, item in enumerate(items):
+        name = key(item.get("description", ""))
+        if len(name) < 5 or given[n] is None:
+            continue
+        score, at = max(((fuzz.partial_ratio(name, k), -j) for j, line in enumerate(lines) if len(k := key(line["text"])) >= len(name) - 1), default=(0, 0))
+        printed = amounts(lines[-at]["text"]) if score >= 88 else []
+        if printed and given[n] not in printed and printed[-1] != parse_money(item.get("unit_price")) and printed[-1] in given[:n] + given[n + 1:]:
+            out[n] = -at
+    return out if len(out) > 1 else {}

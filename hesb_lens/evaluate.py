@@ -108,7 +108,7 @@ def main(argv=None) -> int:
     if a.one_look:
         settings.second_ai_look = False
     if a.model:
-        settings.model = a.model
+        settings.model, settings.fast_model = a.model, ""
     pictures = sorted(f for f in a.images.iterdir() if f.suffix.lower() in IMAGES)
     pairs = [(f, a.labels / f"{f.stem}.json") for f in pictures if (a.labels / f"{f.stem}.json").exists()]
     pairs = pairs[:a.limit] if a.limit else pairs

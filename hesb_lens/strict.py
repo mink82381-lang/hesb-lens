@@ -28,6 +28,12 @@ SHOP = re.compile(r"SHOP|STATIONERY|PHARMACY|FARMASI|KLINIK|CLINIC|HARDWARE|BAKE
 BRANCH = re.compile(r"\s*\([^)\d]{4,}\)\s*")
 ALIKE = str.maketrans("0158L", "OISBI")
 
+# Why another printed text is offered in place of the answer.
+RAN_ON = "The name ran on into the next printed line."
+LONGER = "The printed name is longer"
+LINE_ABOVE = "The line above belongs to this name."
+NAME_FIRST = "It began with a name, not with the address."
+
 
 def fold(text: str) -> str:
     """Letters that a text reader mixes up count as the same: 0 and O, 1, I and L, 5 and S, 8 and B, É and E."""
@@ -66,7 +72,7 @@ def _seller(value: str, lines: list[dict], used: tuple) -> tuple[str, str]:
     texts, wanted = [lines[i]["text"].strip() for i in used], fold(value)
     if len(texts) > 1 and COMPANY_END.search(" ".join(texts[:-1])) and not COMPANY_END.search(texts[-1]) and texts[-1][0] not in "([":
         last = next(n for n, t in enumerate(texts) if COMPANY_END.search(t))
-        return "The name ran on into the next printed line.", " ".join(texts[:last + 1])
+        return RAN_ON, " ".join(texts[:last + 1])
     if len(texts) > 1:
         rest = " ".join(texts[1:])
         own = set(_words(rest)) - {"SDN", "BHD", "BERHAD", "CO", "M", "KL", "ENTERPRISE", "TRADING", "PLT"}
@@ -74,13 +80,16 @@ def _seller(value: str, lines: list[dict], used: tuple) -> tuple[str, str]:
         if fold(texts[0]) in fold(rest) or twice or (SHOP.search(texts[0]) and not KIND.fullmatch(texts[0]) and COMPANY_END.search(rest) and own):
             return "Two printed names were joined.", rest
     if len(texts) == 1:
+        number = REG_NUMBER.search(texts[0])  # "SYARIKAT SESCO BERHAD (672931-A) sarawakenergy": what stands behind the registration number is a logo
+        if number and COMPANY_END.search(texts[0][:number.start()]) and wanted in fold(texts[0][:number.start()]):
+            texts[0] = texts[0][:number.start()].strip()
         where = fold(texts[0]).find(wanted)
         extra = _outside(texts[0], wanted, where) if where >= 0 else ""
         if extra and not NOT_NAME.search(extra):
-            return "The printed name is longer.", REG_NUMBER.sub(" ", texts[0]).strip(" ,.-")
+            return f"{LONGER}.", REG_NUMBER.sub(" ", texts[0]).strip(" ,.-")
     if above := _beside(lines, used[0], -1):
         if KIND.fullmatch(above) and not wanted.startswith(fold(above)):
-            return "The line above belongs to this name.", f"{above.strip()} {value}"
+            return LINE_ABOVE, f"{above.strip()} {value}"
     if below := _beside(lines, used[-1], 1):
         if BRANCH.fullmatch(below) and PLACE & set(_words(below)) and fold(below) not in wanted:
             return "The line below belongs to this name.", f"{value} {below.strip()}"
@@ -100,7 +109,7 @@ def _address(value: str, lines: list[dict], used: tuple) -> tuple[str, str]:
         left, cut = len(fold(first)), 0
         while len(fold(value[:cut])) < left:
             cut += 1
-        return "It began with a name, not with the address.", value[cut:].strip(" ,.-")
+        return NAME_FIRST, value[cut:].strip(" ,.-")
     if not POSTCODE.search(value):
         for i in (*used, used[-1] + 1):
             text = lines[i]["text"] if i < len(lines) else ""
@@ -158,6 +167,30 @@ UNIT = re.compile(r"[A-Z]{1,3}[-.]?\d", re.I)  # G4. TESCO: a unit in a mall
 def shop_sign(lines: list[dict], seller: str) -> str:
     """The name on the shop sign, when it is printed near the top and is another name than the seller. Otherwise ""."""
     return next((text for text in _other_names(lines, seller) if SIGN.search(text) and not NOT_SIGN.search(text) and not UNIT.match(text)), "")
+
+
+FUEL = re.compile(r"\W*(PETRONAS|SHELL|PETRON|CALTEX|BHPETROL)\b\W*", re.I)
+
+
+def station(seller: str, lines: list[dict]) -> str:
+    """A fuel brand is on the sign of many stations, so it does not say who sold the fuel.
+
+    'PETRONAS' -> 'STESEN MINYAK PETRONAS ABIE', and 'PETRONAS Roshan Jaan Enterprise' -> 'Roshan Jaan Enterprise', when it is printed like that."""
+    brand = FUEL.match(seller)
+    if not brand:
+        return seller
+    top = []
+    for line in lines[:6]:
+        text = re.sub(r"\s+", " ", line["text"]).strip(" *.,-")
+        if line["page"] or START.match(text) or PLACE & set(_words(text)):
+            break  # the address begins here
+        top.append(text)
+    rest = seller[brand.end():]
+    if rest:
+        alone = any(fold(t) == fold(brand[1]) for t in top)
+        return next((t for t in top if alone and fold(t) == fold(rest)), seller)
+    return next((t for t in top if len(re.sub(r"[\W\d_]", "", t)) >= len(brand[1]) + 3 and not NOT_NAME.search(t) and not HEADING.search(t)
+                 and (re.search(rf"\b{brand[1]}\b", t, re.I) or COMPANY_END.search(t))), seller)
 
 
 def _other_names(lines: list[dict], seller: str) -> list[str]:

@@ -1,10 +1,14 @@
-# HESB Lens 7.1
+# HESB Lens 7.27
 
 Reads receipts, invoices and utility bills on your own computer. Upload a ZIP, check only the doubtful answers, then print one report or download Excel.
 Malay item names also get an English name.
 Written from scratch. It does not use code or folders from V6 and earlier.
 
-## Start (Windows)
+## Install (Windows)
+
+Download the setup file from https://mink82381-lang.github.io/hesb-lens/ . It installs HESB Lens with its own Python, Ollama and the AI, and then tests them. `installer/` holds its source.
+
+## Start from the source code (Windows)
 
 1. Extract the ZIP to a normal folder, for example `C:\HESB-Lens`. Do not put it inside an old HESB Lens folder.
 2. Open the Ollama app.
@@ -17,9 +21,10 @@ Written from scratch. It does not use code or folders from V6 and earlier.
 | `START.cmd` | Open HESB Lens. Keep its window open while you work. |
 | `CHECK.cmd` | Test this computer and the real AI. |
 | `EVALUATE.cmd` | Score 30 new labelled receipts, items included, with the real AI. You can close it and open it again to continue. |
+| `FASTER-AI.cmd` | Optional: download a faster build of the same AI once (about 3.5 GB). |
 | `TEST.cmd` | Run the automated tests (they use a pretend AI). |
 | `settings.toml` | Change the model, date order or limits. |
-| `data\` | Your documents and answers. Copy this folder to make a backup. |
+| `data\` | Your documents and answers. The page **Backup** copies them to a second place by itself. |
 
 ## What each status means
 
@@ -72,13 +77,21 @@ Power BI (7.14): **Reports** shows an address (`http://127.0.0.1:8765/power-bi.x
 
 When a person is asked (7.14): only the shop, the date, the total and the items can stop a receipt (`hesb_lens/proof.py`). A doubt about the address, the receipt number, the subtotal or the tax keeps a mark, "Small doubt", also in Excel. A total counts as proven when two independent signs agree: its label, the cash less the change, or the other amounts adding up to it. Doubtful items do not stop a receipt when all items add up to a proven total. Every detail of a utility bill still counts.
 
+Fewer marks (7.16): a small doubt that the other numbers answer loses its mark: tax and subtotal that add up to the total, items that together add up to a proven total, and a shop name corrected from the print. Amounts that stand beside the wrong item names always stop a receipt, although their sum is right (`evidence.shifted`).
+
+Faster AI (7.16): `FASTER-AI.cmd` downloads another build of the same Qwen3.5 4B once (about 3.5 GB) and sets it up like the usual one. It guesses several word pieces ahead and keeps only the right ones. HESB Lens uses it by itself when it is installed, and the usual model when it is not. On 64 practice receipts, with the program of 7.15.1, the median reading took 8.3 seconds instead of 11.9, and 241 of 255 answers were right with both. To go back, put `fast_model = ""` in `settings.toml`. Two more corrections come from the printed text: a fuel brand alone (PETRONAS) gives way to the printed name of the station, and an item that has only the shop's code gets the name printed below it.
+
+Better proof of totals (7.23): when the printed lines below a subtotal (discount, service charge, tax, rounding) add up to the total, that total is Verified. When the cash less the change says another amount than the answer, a person is asked. A receipt with a Singapore address or S$ and no RM gets the currency SGD, also when the AI says MYR. These rules were made from 24 public phone photos (8 of them needed a person before for a right total), so their result on those photos is no fair score. Bills of Sabah Electricity and Sarawak Energy: the billing period can be proven by the meter row, and "Balance Carried Forward" is known. Only 3 old, partly covered pictures of them were available.
+
+Quicker bills (7.19): the pages after the first page of a bill are only asked for the details, and not at all when the print already proves every detail. The slow second reading of a photo's print is done only when an important answer is still open after the sums of the bill. The maximum demand comes from the meter row in kW whenever that row proves it, also when the AI read another number. The charge lines of later pages are no longer listed as items.
+
 Two looks (7.3.1): a small picture is shown to the AI enlarged to 2,000 points, because faint print is easier to read that way. When the seller, date, address or total is still not proven, or the items do not add up, the AI reads the page a second time at another size. Since 7.13 it does not when the AI read what is printed and only the page leaves the question open, for example when day and month could be the other way round. The answer that the printed text proves is kept. When both looks are proven but different, the answer goes to review. When the AI gives a total that is not printed and the page itself proves another one, that one is shown, in review. The second look costs about 6 to 8 seconds, only on doubtful documents. To switch it off, put `second_ai_look = false` in `settings.toml`.
 
 Many receipts at once (7.4): the printed text of the next receipt is read while the AI works on the current one. Every receipt gets its first answers before any receipt gets a second look, and the page updates by itself when the second look is done. The final answers are the same as when each receipt is finished before the next one starts. If a person starts to correct or approve a receipt, the AI does not change it any more. Most of the time goes into the AI writing its answer, so two settings make it write less: `short_answers = true` and `short_second_look = true`. They are off until they are shown to be as accurate (`EVALUATE` has `--short` and `--short-second`). `tools/time_batch.py` times a pile of receipts.
 
 Quicker for one receipt (7.7): the AI starts as soon as the file is open, while the printed text is still being read. If the page turns out to be upside down, the AI is asked again with the upright picture. The page shows the photo at once, then the date and total that the text rules see, then the shop name and the number of items while the AI is still writing. These early answers are only shown, never stored. Shop name and company name (7.9): many receipts print both, for example a shop sign and the registered SDN BHD company. The seller stays the company. A line near the top is shown as the shop name only when it names a kind of shop (KEDAI, PHARMACY, STATIONERY SHOP) or a well-known chain. Other shop names are left blank, and a person can type them. In 7.8 the AI picked the line, but it was right on only 7 of 18 practice receipts, so that version was never installed. A date in the future goes to review, and a receipt with the same seller and receipt number as another one is shown as a possible duplicate. When the app opens, the AI looks at one small trial picture, so the first receipt does not have to wait for its slow start. The seller, date and amounts are not affected.
 
-Photos from the phone (7.10): on "Add receipts", choose "Show the QR code" and scan it with the phone's camera. The laptop and the phone must be on the same Wi-Fi. This opens a second, separate door on port `phone_port` (8766) that can only take in photos and PDF files; it shows no receipts. Its address holds a new secret each time. It closes with the button, after 30 minutes without a photo, or with HESB Lens. The connection is plain HTTP inside your own Wi-Fi, so do not use it on a public network that you do not trust. The first time, Windows may ask whether Python may use the network: choose Allow.
+Photos from the phone (7.10): on "Add bills or receipts", choose "Show the QR code" and scan it with the phone's camera. The laptop and the phone must be on the same Wi-Fi. This opens a second, separate door on port `phone_port` (8766) that can only take in photos and PDF files; it shows no receipts. Its address holds a new secret each time. It closes with the button, after 30 minutes without a photo, or with HESB Lens. The connection is plain HTTP inside your own Wi-Fi, so do not use it on a public network that you do not trust. The first time, Windows may ask whether Python may use the network: choose Allow.
 
 Live test (7.11): other people add receipts that the system has never seen, compare the seller, date, address and total with the paper, and choose Right or Wrong. The page shows how many answers are right, how many mistakes had no warning, and the time for one receipt. The answers are copied when the reading is finished, so a correction or a second reading does not change the score. "Cannot tell" is not counted. After "Finish the test" nothing can be changed, and the result can be printed. Deleting a receipt removes its picture and its answers; only the judgements stay. The judges choose the receipts and make the judgements, so this is not the same as the final test on receipts with known answers.
 
@@ -89,6 +102,35 @@ Look (7.5): the front page and the working pages use the design supplied by the 
 Speed: when HESB Lens opens it loads the AI and the text reader, so the first document does not wait for them. The AI stays in memory for `ai_keep_minutes` (30) after its last work, and leaves it when HESB Lens closes normally. On a laptop with little memory, set it to 5.
 
 Photos: send the original file from the phone (in WhatsApp choose Document, not Photo). A photo sent the normal way is made much smaller, and faint letters and numbers get lost.
+
+## Energy (7.17, thermal energy since 7.18)
+
+**Energy** shows 12 months of electricity, gas, LPG, steam and chilled water from the approved bills of a folder: kWh, GJ, carbon, charges, highest kW, and energy for each unit made (SEC) when you type the production of each month. It also says which months have no bill, which bills overlap or were added twice, and which month is unusual. Excel gets the sheets "Energy by month" and "Energy by bill", with the document ID of every figure.
+
+Overview and the front page show energy first when a bill is approved: electricity, carbon, energy by month, and a bar for the EECA limit. A folder is a place, so each folder has its own bar. It is orange from 80% of the limit and red from 100%. 80% is our choice, not a rule of the Energy Commission.
+
+**Open report to print** (on Energy, also linked from Reports) makes the same 12 months as pages for printing or saving as PDF: the totals, the EECA limit, the months, each kind of energy, the accounts, what is still to check, every bill behind the figures, how they are made, and places to sign. It adds up nothing new. It is not an official form of the Energy Commission.
+
+- 1 kWh = 0.0036 GJ, 1 MMBtu of natural gas = 1.055 GJ, 1 kg of LPG = 0.045544 GJ, 1 tonne of steam = 2.7771 GJ (saturated, 10 bar), 1 RTh of chilled water = 0.01266 GJ, and the limit of 21,600 GJ in 12 consecutive months: Energy Commission, GP/ST/No.44/2024 (Pind. 1/2026) and P.U.(A) 466/2024. SEC as in the Guidelines on Energy Efficiency and Conservation Report, 4.1.6.
+- Carbon: Energy Commission, Grid Emission Factor in Malaysia 2022-2024 (provisional). A later year uses 2024. Choose the grid in `settings.toml`: `grid = "Peninsular Malaysia"`, `"Sabah"` or `"Sarawak"`.
+- A bill belongs to the month in the middle of its period, and its energy is never split. Only approved bills count. The AI adds nothing up.
+- The page is a help for the 12-month baseline. It is not a legal decision about the Act. Diesel, solar and other energy are not included.
+- Carbon of gas (0.0562 tCO2e/GJ) and LPG (0.0632): Simplified ESG Disclosure Guide, which does not say on which heating value. Steam and chilled water count as energy, but their carbon is left out, because no published factor was found. The page says so.
+- Gas in m3 is not counted. The official table gives 0.047233 GJ/m3 and also 1,000 GJ/MMscf, which is 0.0353 GJ/m3, so the MMBtu of the bill must be entered.
+
+Reading electricity bills: the tariff and the maximum demand are read too. The energy used is Verified only when the number stands beside kWh and is not a meter reading, a tariff block, an average, a price or an amount. One digital PDF with the bills of several months is split into one document for each bill. The seller of an electricity bill is the electricity company when its full name is printed, not the customer at the top. The lines of charges on a bill never stop it.
+
+**Real AI, version 7.17.0, on the laptop, run once on 6 real TNB bills that were not used to adjust anything:** 72 of 78 answers right from the PDF (all 72 Verified) and 72 of 78 from pictures of it (71 Verified, one right date went to review). The 6 missing answers are the maximum demand, which the AI left empty on every bill. No wrong energy use was Verified. Six bills of one building, one layout: a small test.
+
+Since 7.18, when the AI gives no maximum demand, the program looks for the meter row in kW. It is Verified only when new reading - old reading = that number; from a line that only says maximum demand it goes to review. This was made with the practice bills after the test above, so 7.17.0 keeps the only fair score.
+
+Tested without the AI (the right answers were given, to test only the checks), on 12 real TNB bills that Petaling Jaya City Council published, and 1 sample bill from TNB. Six bills of one building were used to adjust the rules; the six of the other building were read once afterwards. On those six, 78 of 78 answers were Verified from the PDF and 77 of 78 from pictures of it, and none of 655 other numbers on the pages was Verified as the energy used. Both buildings have the bill layout of 2024-2025. This tests only the checks. The layout since July 2025, medium-voltage bills and SESB or Sarawak Energy bills are not tested.
+
+**No real gas, steam or chilled water bill was found, so reading them is tested only on bills drawn for this project. Their layout is a guess.**
+
+**TNB bills since July 2025 (7.20):** the new layout prints several kWh numbers in one row (without service tax, with it, together), parts of the month beside the fuel charge (AFA), the use of six months, and a limit of 600 kWh. The bill of July 2025 has two totals, for the old and the new tariff. Only the total for the whole period is Verified now, and when one meter row proves it (new reading - old reading = use), that row wins over the AI. The layout comes from the samples in TNB's "Guide to Electricity Tariff" (www.mytnb.com.my/tariff). `samples/electricity-2025.zip` has 8 bills drawn after it, with invented numbers. On them, the checks of 7.19.1 passed 65 of 374 wrong numbers as Verified, and those of 7.20 none; the rules were made on the same layout, so this is no fair score. **No real customer bill of this layout has been tested yet.** Bills for medium and high voltage are not tested either.
+
+`tools/make_bills.py` draws 68 sample bills (`samples/electricity-*.zip` and `samples/thermal-*.zip`, answers in the CSV files). The factory has the electricity figures of the worked example of the Energy Commission: 8,323,446 kWh = 29,964.41 GJ, and `thermal-gas` its gas: 17,287 MMBtu = 18,237.79 GJ. `tools/try_bills.py` scores bills with known answers. A score on the drawn bills says nothing about real bills.
 
 ## Measure accuracy
 
@@ -119,7 +161,7 @@ On the same 100 receipts the rules were also given wrong answers: 292 values fro
 Not tested yet:
 
 - Most of the app on Windows. It was built and tested on Linux.
-- Real invoices and real electricity bills.
+- Real invoices. Real electricity bills of other layouts (see Energy above).
 - How well the AI translates on real Malay receipts. `tools\try_items.py` scores it on 62 item names written for this test: 37 used to choose the way of asking, 25 written afterwards. The first run on those 25 gave 21 right English names and 25 right groups; the misses were then added to the word list, so a later run is no longer independent.
 - Item rows on receipts that were never used to improve the system. Read `receipts-30-items\ABOUT.txt` about the item labels.
 
@@ -190,12 +232,72 @@ In 5 of the 6 seller differences the answer is another name printed for the same
 7.0.1 asked for amounts as text. The model left the total blank on 34 of the 50 receipts, so most totals came from the text rule and could not be Verified.
 7.0.2 asks for numbers, and asks once more when the total is still blank. These 50 receipts have now been used to improve the system, so they can no longer give an independent score.
 
+## New in 7.22: a full history and energy warnings
+
+**History.** Every document keeps a list of its steps: added, read (every value, with the program version and the AI), read a second time, corrected (before and after), approved, approval taken back, sent to be read again, moved, warning marked as fine, deleted. It is at the bottom of each document, under **Reports > History of all documents**, on the Excel sheet "History", in the print of one document, and in the 12-month energy report ("History of these bills" and the bills that were deleted).
+
+- The steps are stored in the same transaction as the change (`history.py`), so there is no change without its step. The app has no button to edit or remove them. A person who opens the database file with another program could still change it, so this is a record and not a seal.
+- HESB Lens has no user names. A step says "by a person", not who.
+- When an energy bill is deleted, its history keeps every value. When another receipt is deleted, its values, file name and texts are emptied, and only the steps and times stay.
+- Documents from before 7.22 get what is still known, once, when the new version is opened: when they were added, the newest reading, the corrections and the approval. Earlier readings and deleted documents were never kept.
+- Reading a document again replaces a correction, as before. The history now shows it.
+
+**Energy warnings**, on Energy, Checks, the document, the printed report and in Excel. They never change an answer.
+
+- *Unusual use*: 30% or more above or below normal. Normal is the middle one (median) of the other bills of the same account and folder that start within a year, for each day, so a bill of 35 days is not unusual only because it is longer. It needs 3 other bills. "This is fine" hides the warning until the number changes; the printed report still lists it and says when it was marked.
+- *Close to the EECA limit*: from 80% of 21,600 GJ in 12 consecutive months, for each folder. At or above the limit, also in an earlier run of 12 months. With 3 to 11 months, the pace of the months that have a bill is used, and the text says that it is an estimate.
+- 30% and 80% are choices of this project (`JUMP` and `NEAR` in `energy.py`), not rules of the Energy Commission. On the 12 real TNB bills of two buildings (6 months each) it points out one month: December 2024 of one building, 35% above normal.
+
 ## New in 7.15: Ask, Checks and company rules
 
 - **Ask** answers a question about all approved receipts, with a chart and the receipts behind it. Rules read the question first (`asking.py`, `periods.py`). The AI is asked only what an unknown word means. Amounts are added up by ordinary code. When a word stays unclear, no amount is given.
 - **Checks** lists receipts that look odd: the same paper twice, a date after the day it was added, or a total 3 times the usual for that shop (`detective.py`). Two photos count as the same paper when they share a printed time and at least 70% of their printed numbers and codes, so receipts without a time are found only by seller, date and total, or by receipt number.
 - **Company rules** (`company_rules.py`) belong to one folder or to all receipts. A broken rule is a warning. It never changes an answer or the state of a receipt.
 - `python tools/try_questions.py` asks the real AI 46 questions; `--new` and `--last` ask 30 more each; `--words` works without the AI.
+
+## New after 7.24: energy-saving measures and energy per square metre
+
+**Energy-saving measures** (Energy > Open the list, `/energy/measures`). A list for each folder with the category, type, description, investment cost, status, energy and money saved in a year, and payback. It also stands in the 12-month report and on the Excel sheet "Saving measures".
+
+- The columns, the four statuses, the reason for a rejected measure and the month of a completed one follow the Guidelines on Energy Efficiency and Conservation Report (GP/ST/No.45/2024), 4.1.9. Simple payback = investment cost / money saved in a year.
+- A person types the measures. The program does not suggest them and does not prove a saving. Without a typed money saving, it is estimated as energy saved × the average price on the newest 12 months of bills of that folder. That price holds fixed charges too, so the estimate can be too high. The page says so.
+- When the planned measures save as much as the place uses, a warning asks to check the numbers.
+- When a folder is deleted, its measures stay, in no folder. Its floor area is deleted.
+
+**Energy per square metre** (on Energy). Type the gross floor area and the kind of building. The page shows kWh and GJ for each square metre in 12 months, also by month. With all folders open, every building has its own figure.
+
+- Energy / gross floor area, and the stars of office buildings with and without chilled water supply: GP/ST/No.48/2024 (Pind. 1/2026). Other buildings get no stars, because there is no table for them. Stars need 12 complete months. They are not an official label; the label is for offices of 8,000 m² or more.
+- The guidelines were read as text, without their pictures.
+
+## New after 7.25: automatic backup and bringing it back
+
+The page **Backup** asks for a second place: a USB drive, a OneDrive folder or any other folder. From then on HESB Lens makes the copies itself while it is open (`backup.py`).
+
+- **When:** at the start and after a change, at least 2 minutes apart, and less often when a copy takes long. Nothing is copied when nothing changed. "Back up now" does it at once.
+- **What:** one ZIP file with the database and every document, in the folder `HESB Lens backup`. The database is copied with SQLite's own backup function, so it is right even while a document is being read. `settings.toml` is in the ZIP too, but it is not put back by itself.
+- **Safe writing:** the ZIP gets its name only after it was written completely and read back. A drive that is pulled out halfway leaves no backup that looks fine.
+- **When it did not work:** every page shows "No backup was made" with the reason, as long as there are changes that are in no backup. A drive that is unplugged while nothing changed is no problem and gives no warning. When it is plugged in again, the backup is made within about 20 seconds.
+- **The right drive:** a small file marks the place, so the drive is found again under another letter, and another USB drive with the same letter is not used.
+- **How many:** the 3 newest, and the last one of each of the 7 newest days. Backups of another HESB Lens in the same place are never removed.
+- **Bring back:** the backup is unpacked and every file is checked first. It takes over at the next start. What was there before is moved to `data\before-restore-...` and is not deleted. On a new computer: install HESB Lens, open **Backup**, choose the same place, and bring the newest one back.
+- **By hand:** the folder `data` inside the ZIP can also be copied over an empty `data` folder.
+- **Limits:** the backup is not encrypted, so whoever has it can read the bills. HESB Lens cannot see whether OneDrive really sent the file to the internet. It makes no copy while it is closed. Changes of the last 2 minutes can be missing.
+
+The place is kept in `data\backup.json`, not in the database, so the database has no new table or column.
+
+## New in 7.27: everyday Malay, and a check of the meaning
+
+A handwritten laundry receipt with "2 psg b.kurung" beside "Basuh dan kering" was explained as "2 packs of Baking Flour", group Food. The AI had seen only the short form and the company name.
+
+- **Short forms** (`malay_short.toml`, `short_forms.py`) are written out first: psg = pasang (sets or pairs), b.kurung = baju kurung, grg = goreng. You can add your own lines. When the whole name is then on a list (`malay_words.toml`, or `malay_local.toml` with about 210 names people use every day), the English comes from the list and not from the AI.
+- **The page around the item** is used too: the printed words in front of a handwritten item, and what the top of the page says that the shop does. For an ordinary printed receipt the question only gets more hints from the list. `malay_local.toml` never changes what was read.
+- **Check of the meaning** (`doubt` in `understand.py`), by the word list and the page and not by the AI. An item goes to a person when it holds a short form that nobody listed (handwriting, or a name with other short forms), when an uncertain name has a word that is on no list, when the English says something else than a listed Malay word in the name, or when a laundry gets a food group. The document then waits under "Needs review", and the summary shows the printed name. Lines of a utility bill are not checked.
+- **Limits:** a wrong meaning of a word that is not on the list is not always noticed. The check looks at names only, never at amounts.
+- `python tools/try_short_forms.py` scores invented short forms with the real AI, `python tools/try_items.py` the printed names.
+- The table `items` has one new column, `doubt`. An older database gets it when it is opened.
+- Documents that were read before keep their old English names. Use **Read again** on them.
+
+**7.27.1:** lemak is coconut milk (never lard), kobis and acar dishes, jag. Pork, lard or bacon in an English name goes to a person when the document does not name it, also when the print is clear.
 
 ## Not in this repository
 

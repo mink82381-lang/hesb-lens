@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% import "history-parts.html" as past %}
 {% block title %}{{ "Document" if single else "Financial documents" }} report{% endblock %}{% block crumb %}Report{% endblock %}
 {% block main %}
 <div class="next noprint"><button type="button" class="button primary" id="print">{{ icon("Printer") }} Print or save as PDF</button><a class="button second" href="{{ "/documents/" ~ docs[0].id if single and docs else "/reports?start=" ~ start ~ "&end=" ~ end }}">Back</a></div>
@@ -24,6 +24,7 @@
 {% if d["items"] %}<table class="list"><thead><tr><th>Item as printed</th><th>In English</th><th>Group</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>
 {% for i in d["items"] %}<tr><td>{{ i.description }}</td><td>{{ i.english or (i.description if i.grp) }}</td><td>{{ i.grp }}</td><td class="num">{{ i.quantity }}</td><td class="num">{{ i.amount|money if i.amount else "Missing" }}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
 {% endfor %}
+{% if single and docs[0].history %}<h2>History</h2><ol class="steps">{% for e in docs[0].history %}<li>{{ past.line(e, open=True) }}</li>{% endfor %}</ol>{% endif %}
 <p class="small">Item names in English and item groups are suggested by a local AI. Item amounts can differ from the total because of discounts, tax and rounding.</p>
 <div class="sign"><p>Prepared by</p><p>Checked by</p></div>
 {% endif %}

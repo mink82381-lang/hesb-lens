@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from hesb_lens.web.app import create_app
 
-PAGES = ["/", "/overview", "/ask", "/checks", "/upload", "/documents", "/reports", "/report", "/settings", "/documents/99"]
+PAGES = ["/", "/overview", "/ask", "/checks", "/upload", "/documents", "/reports", "/report", "/settings", "/backup", "/documents/99"]
 STATIC = ROOT / "hesb_lens/web/static"
 
 
@@ -36,7 +36,7 @@ def test_pages_without_documents(client):
         r = client.get(url)
         assert r.status_code == (404 if url.endswith("99") else 200), url
         check(r.text)
-    assert "Your receipts so far" not in client.get("/").text
+    assert "Your documents so far" not in client.get("/").text
 
 
 def test_pages_with_documents_and_only_approved_spending(client, ollama):
@@ -49,7 +49,7 @@ def test_pages_with_documents_and_only_approved_spending(client, ollama):
     assert "MYR 27.35" in page and "Nov 2026" in page and "100%" in page
     for url in [*PAGES, "/documents/1", "/documents?q=kedai", "/documents?state=ready"]:
         check(client.get(url).text)
-    assert "1 result for" in client.get("/documents?q=kedai").text and "Your receipts so far" in client.get("/").text
+    assert "1 result for" in client.get("/documents?q=kedai").text and "Your documents so far" in client.get("/").text
 
 
 def test_static_files_name_only_files_that_exist():
@@ -71,4 +71,4 @@ def test_spending_outside_the_chart_is_mentioned(client, ollama):
         names = [x[1] for x in c.execute("PRAGMA table_info(fields)")]
         c.execute("INSERT INTO fields SELECT " + ", ".join("99" if n == "document_id" else n for n in names) + " FROM fields WHERE document_id=1")
         c.execute("UPDATE fields SET value='2019-01-05' WHERE document_id=99 AND name='date'")
-    assert "MYR 27.35 more is from receipts with an older date" in client.get("/overview").text and old
+    assert "MYR 27.35 more is from documents with an older date" in client.get("/overview").text and old

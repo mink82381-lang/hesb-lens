@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Backup · HESB Lens{% endblock %}{% block crumb %}Backup{% endblock %}
+{% set b = backup %}
+{% block main %}
+<div class="head"><div><h1>Backup</h1><p class="sub">A copy of every bill, answer and history in a second place, made by HESB Lens itself while it is open.</p></div></div>
+{% if problem %}<p class="note bad" role="alert">{{ problem }}</p>{% endif %}
+{% if restored %}<p class="note">The backup of {{ restored.made_at|moment }} is back, with {{ restored.documents }} document{{ "" if restored.documents == 1 else "s" }}. What was here before was kept in the folder data\{{ restored.aside }}.</p>{% endif %}
+{% if b.restore %}<form class="note" method="post" action="/backup/restore/cancel"><span><b>The backup of {{ b.restore.made_at|moment }} is ready.</b> Close the HESB Lens window and open START.cmd again to finish. Bills added before that are not in it.</span><button class="plain">Do not bring it back</button></form>{% endif %}
+<section class="panel saved {{ "soon" if b.working else b.level }}" id="backup-state">{{ icon("CircleCheck" if b.level == "good" and not b.working else "TriangleAlert" if b.level == "bad" and not b.working else "HardDrive") }}
+<b>{% if b.working %}Making a backup{% elif b.level == "off" %}No backup yet{% elif b.level == "bad" %}No backup was made{% elif b.paused %}Waiting for your choice{% elif b.level == "soon" %}New changes are saved in a few minutes{% else %}Everything is in the backup{% endif %}</b>
+<p id="backup-working">{% if b.working %}{{ b.working }}. Leave the drive plugged in.{% elif b.level == "off" %}Your bills are only on this computer. If it breaks, they are gone. Choose a second place below.{% elif b.paused %}HESB Lens is empty, and this place holds older backups. Bring one back below, or add documents to start new backups.{% else %}{{ b.problem if b.level == "bad" }}
+{% if b.last %}Last backup: {{ b.last.at|moment }}, {{ b.last.documents }} document{{ "" if b.last.documents == 1 else "s" }}, {{ b.last.size|size }}.{% else %}There is no backup yet.{% endif %}{% if b.level == "good" and not b.here %} The backup place is not plugged in now, and nothing has changed since.{% endif %}{% endif %}</p>
+{% if b.place and not b.working %}<form method="post" action="/backup/now"><button class="button primary">Back up now</button></form>{% endif %}</section>
+{% if b.last and b.last.missing %}<p class="note bad">The stored file of document {{ b.last.missing|join(", ") }} is missing or damaged on this computer, so only its answers are in the backup. Add that file again.</p>{% endif %}
+{% if b.same_disk %}<p class="note bad"><b>This place is on the same disk as HESB Lens.</b> If the laptop breaks or is stolen, both are lost. Choose a USB drive or an online folder.</p>{% endif %}
+{% if b.cloud %}<p class="note">HESB Lens saves the copy in your {{ b.cloud }} folder, and {{ b.cloud }} sends it to the internet. HESB Lens cannot see whether that worked. Look at the {{ b.cloud }} icon near the clock: a red mark means the copy is still only on this laptop.</p>{% endif %}
+
+{% if backups %}<h2>Bring a backup back</h2>
+<div class="panel scroll"><table class="list copies"><thead><tr><th>Made on</th><th class="num">Documents</th><th class="num">Size</th><th><span class="sr">Bring back</span></th></tr></thead><tbody>
+{% for x in backups %}<tr><td>{{ x.made_at|moment }}{% if not x.mine %}<small>From another HESB Lens{{ " on " ~ x.computer if x.computer }}</small>{% endif %}</td><td class="num">{{ x.documents }}</td><td class="num">{{ x.size|size }}</td>
+<td><form method="post" action="/backup/restore" data-restore><input type="hidden" name="file" value="{{ x.file }}"><button class="plain" aria-label="Bring back the backup of {{ x.made_at|moment }}">Bring back</button><small hidden>It replaces the {{ documents }} document{{ "" if documents == 1 else "s" }} here now. They are kept in a separate folder.</small></form></td></tr>
+{% endfor %}</tbody></table></div>
+<p class="small">HESB Lens keeps the 3 newest backups and the last one of each of the 7 newest days, and removes its older ones.</p>{% endif %}
+
+<h2>{{ "Change the place" if b.place else "Choose the place" }}</h2>
+{% if b.place %}<p class="small now">Now: <b>{{ b.place }}</b></p>{% endif %}
+<form class="panel places" method="post" action="/backup/place">
+{% for p in places %}<label class="spot"><input type="radio" name="place" value="{{ p.path }}" {{ "checked" if loop.first and not b.place }}><span><b>{{ p.name }}</b><small>{{ p.path }}{% if p.cloud %}, copied to the internet by {{ p.cloud }}{% endif %}</small></span></label>
+{% else %}<p>No USB drive or OneDrive folder was found. Plug a USB drive in and <a href="/backup">look again</a>.</p>{% endfor %}
+<label>{{ "Or type another folder" if places else "Or type the address of a folder" }} <input type="text" name="other" maxlength="400" placeholder="E:\" autocomplete="off" spellcheck="false"></label>
+<button class="button {{ "second" if b.place else "primary" }}">Use this place</button></form>
+<p class="note"><span><b>The backup is not locked with a password.</b> Anyone who has the USB drive, or can open the online folder, can read your bills. Keep it somewhere safe.</span></p>
+<p class="small">HESB Lens looks for changes while it is open. Before you unplug a USB drive, press “Back up now” and wait until it says that everything is in the backup. With the drive unplugged, a virus on the laptop cannot reach the copy.</p>
+{% if b.place %}<form method="post" action="/backup/stop"><button class="plain">Stop the automatic backup</button> <span class="small">The backups that were made stay there.</span></form>{% endif %}
+{% endblock %}

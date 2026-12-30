@@ -24,7 +24,7 @@ USUAL, TIMES = 4, 3      # a total is unusual when it is 3 times the middle of a
 
 @dataclass
 class Warning:
-    kind: str   # copy, future, unusual, or rule-<number>
+    kind: str   # copy, future, unusual, energy-<use>, or rule-<number>
     text: str
     other: int = 0  # the document it is compared with
 

@@ -2,8 +2,8 @@
 {% block title %}Ask · HESB Lens{% endblock %}{% block crumb %}Ask{% endblock %}
 {% block main %}
 <div class="head"><h1>Ask HESB Lens</h1></div>
-<section class="panel asking"><form id="ask-all" action="/ask" method="post"><input name="question" id="question" maxlength="300" placeholder="How much did we spend on food in December?" aria-label="Your question about your receipts" autocomplete="off" required><button class="button primary">{{ icon("Sparkles") }} Ask</button></form>
+<section class="panel asking"><form id="ask-all" action="/ask" method="post"><input name="question" id="question" maxlength="300" placeholder="How much did we spend on food in December?" aria-label="Your question about your documents" autocomplete="off" required><button class="button primary">{{ icon("Sparkles") }} Ask</button></form>
 <p class="examples">{% for e in examples %}<button type="button" class="example">{{ e }}</button>{% endfor %}</p>
-<p class="small">Ask in English or Malay. The amounts are added up from your {% if folder is not none %}approved receipts in {{ folder_name }}{% else %}approved receipts{% endif %}, never by the AI.</p></section>
+<p class="small">Ask in English or Malay. The amounts are added up from your {% if folder is not none %}approved documents in {{ folder_name }}{% else %}approved documents{% endif %}, never by the AI.</p></section>
 <div id="answer-all" role="status"></div>
 {% endblock %}

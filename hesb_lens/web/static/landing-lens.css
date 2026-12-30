@@ -27,3 +27,7 @@
 #heroApp .search input{pointer-events:auto}
 @media(max-width:960px){#heroApp .lower{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.landing .actions .plainlink{display:none}.buttons .button{height:48px}.art>.panel.marked{height:210px}.legal .ai{text-align:left}}
+.stepMock .marked.bill{height:auto}.stepMock .marked.bill>div{margin-top:0}.marked.bill i{left:1.5%;top:52%;width:97%;height:8.5%;transform:none}
+.art .months{margin-top:4px}.art .place{margin-top:9px}.art .limit meter{margin:4px 0 0}
+#heroApp aside a:not(.brand){padding:10px 5%;gap:8px;white-space:nowrap}#heroApp aside a i{margin:0 3px}
+#heroApp .search{width:38%}#heroApp .search kbd{display:none}

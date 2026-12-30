@@ -1,0 +1,65 @@
+# Installs HESB Lens from its setup file on a clean Windows computer of GitHub, with the real Ollama and the real AI.
+name: Test the setup file
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: "Release to test, for example v7.27.1 (a draft works too)", required: true}
+      sha256: {description: "SHA-256 of HESB-Lens-Setup.exe", required: true}
+permissions: {contents: write}   # drafts can only be read with write access
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: {run: {shell: powershell}}
+    steps:
+      - name: Get the setup file
+        env: {GH_TOKEN: "${{ github.token }}", TAG: "${{ inputs.tag }}", SHA: "${{ inputs.sha256 }}"}
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern HESB-Lens-Setup.exe
+          if ($LASTEXITCODE) { exit 1 }
+          if ((Get-FileHash HESB-Lens-Setup.exe -Algorithm SHA256).Hash -ne $env:SHA) { throw "Wrong file" }
+          if (Get-Command ollama -ErrorAction SilentlyContinue) { throw "Ollama is already here, so this is no clean test" }
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version | Format-List
+      - name: Unpack
+        run: |
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" }
+          $h = "$env:USERPROFILE\HESB-Lens"
+          Get-ChildItem $h | Format-Table Name
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\HESB Lens.lnk")) { throw "No desktop icon" }
+      - name: Ollama, the AI and the test receipts
+        run: |
+          cmd /c "`"$env:USERPROFILE\HESB-Lens\SETUP.cmd`" /auto < nul"
+          if ($LASTEXITCODE) { throw "SETUP.cmd ended with $LASTEXITCODE" }
+      - name: Its own C++ files are the ones in use
+        run: |
+          cd "$env:USERPROFILE\HESB-Lens"
+          .\runtime\python.exe -c "import onnxruntime, openvino, ctypes; from ctypes import wintypes as w; k = ctypes.windll.kernel32; k.GetModuleHandleW.restype = w.HMODULE; k.GetModuleFileNameW.argtypes = [w.HMODULE, w.LPWSTR, w.DWORD]; b = ctypes.create_unicode_buffer(500); k.GetModuleFileNameW(k.GetModuleHandleW('msvcp140.dll'), b, 500); print(b.value); assert 'HESB-Lens' in b.value"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Open the app, then try to update while it is open
+        run: |
+          $h = "$env:USERPROFILE\HESB-Lens"
+          Start-Process cmd -ArgumentList "/c", "`"$h\START.cmd`"" -WindowStyle Minimized
+          $s = $null
+          foreach ($i in 1..60) { Start-Sleep 2; try { $s = Invoke-RestMethod http://127.0.0.1:8765/status; break } catch {} }
+          if (-not $s) { throw "The app did not open" }
+          "Version $($s.version), AI ready: $($s.ai.ready), model: $($s.ai.model)"
+          if (-not $s.ai.ready) { throw "The app does not see the AI" }
+          if ((Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing).Content -notmatch "HESB Lens") { throw "No front page" }
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 3) { throw "The setup should refuse while the app is open, but ended with $($p.ExitCode)" }
+          Get-Process python -ErrorAction SilentlyContinue | Where-Object Path -like "$h\*" | Stop-Process -Force
+          Start-Sleep 3
+      - name: Update keeps bills and settings, a foreign folder is refused, removal keeps bills
+        run: |
+          $h = "$env:USERPROFILE\HESB-Lens"
+          Set-Content "$h\data\mine.txt" "mine"; Add-Content "$h\settings.toml" "# mine"
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode) { throw "Update ended with $($p.ExitCode)" }
+          if (-not (Test-Path "$h\data\mine.txt") -or (Get-Content "$h\settings.toml" -Raw) -notmatch "# mine") { throw "The update lost something" }
+          $o = "$env:USERPROFILE\other"; New-Item $o -ItemType Directory | Out-Null; Set-Content "$o\START.cmd" "theirs"
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S", "/D=$o" -Wait -PassThru
+          if ($p.ExitCode -ne 3 -or (Get-ChildItem $o).Count -ne 1) { throw "A foreign folder was not refused" }
+          Start-Process "$h\uninstall.exe" -ArgumentList "/S", "_?=$h" -Wait
+          if ((Test-Path "$h\runtime") -or -not (Test-Path "$h\data\mine.txt")) { throw "Removal is wrong" }
+          "All right."

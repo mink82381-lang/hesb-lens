@@ -16,7 +16,7 @@
 {{ shell.side(here, state|default(""), True) }}
 <div class="workspace">
 {% set crumb %}{% block crumb %}HESB Lens{% endblock %}{% endset %}{{ shell.top(crumb, q|default("")) }}
-<main id="main" class="canvas">{% block main %}{% endblock %}</main>
+<main id="main" class="canvas">{% if here != "backup.html" %}{{ shell.saving_note(backup) }}{% endif %}{% block main %}{% endblock %}</main>
 </div>
 </div>
 </body>

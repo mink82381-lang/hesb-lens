@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% import "energy-parts.html" as parts %}
+{% block title %}Energy-saving measures · HESB Lens{% endblock %}{% block crumb %}Energy-saving measures{% endblock %}
+{% block main %}
+{% set cash = s.currency %}
+<div class="head"><div><h1>{{ "Energy-saving measures: " ~ folder_name if folder is not none else "Energy-saving measures" }}</h1><p class="sub">What could save energy, what it costs, and how soon it pays for itself</p></div>
+<div class="next"><a class="button second" href="/energy">Back to Energy</a>{% if s.rows %}<a class="button second" href="/export.xlsx">{{ icon("FileSpreadsheet") }} Download Excel</a>{% endif %}</div></div>
+{% for w in s.warnings %}<p class="note">{{ icon("TriangleAlert") }} {{ w }}</p>{% endfor %}
+{% if s.rows %}
+<div class="metrics">
+{% for name, t, glyph, colour in (("Planned", s.todo, "ListChecks", "c1"), ("Completed", s.done, "CircleCheck", "c3")) %}
+<div class="panel metric {{ colour }}"><div>{{ icon(glyph) }}{{ name }}: {{ t.count }}</div><b>{{ cash }} {{ "{:,.0f}".format(t.money) }}</b><small>saved in a year{{ ", estimated" if t.estimated }}. {{ "{:,.0f}".format(t.gj) }} GJ, {{ "{:,.1f}".format(t.co2) }} tCO₂e</small></div>
+<div class="panel metric {{ colour }}"><div>{{ icon("Clock") }}{{ name }}: payback</div><b>{{ t.payback|years if t.payback is not none else "–" }}</b><small>{{ cash }} {{ "{:,.0f}".format(t.cost) }} to invest{% if t.both < t.count and t.both %}. Payback of {{ t.both }} of {{ t.count }}{% endif %}</small></div>{% endfor %}
+</div>
+<div class="panel scroll measured"><table class="list"><thead><tr><th>Measure</th><th>Status</th><th class="num">Cost ({{ cash }})</th><th class="num">Energy saved a year</th><th class="num">Saved a year ({{ cash }})</th><th class="num">Payback</th><th><span class="sr">Change or delete</span></th></tr></thead><tbody>
+{% for m in s.rows %}<tr{% if m.id == form.id %} class="now"{% endif %}><td><b>{{ m.description }}</b><small>{{ m.category }}, {{ m.type }}{% if folder is none and m.folder %} · {{ m.folder }}{% endif %}{% if m.reason %} · {{ m.reason }}{% endif %}{% if m.completed %} · {{ m.completed|month }}, {{ "saving measured" if m.measured else "saving expected" }}{% endif %}</small></td>
+<td><span class="tag{{ {"Proposed": " ready", "In progress": " review", "Completed": " approved"}.get(m.status, "") }}">{{ m.status }}</span></td>
+<td class="num">{{ m.cost|money if m.cost is not none else "–" }}</td><td class="num">{% if m.quantity is not none %}{{ "{:,f}".format(m.quantity) }} {{ m.unit }}<small>{{ m.gj|two }} GJ</small>{% else %}–{% endif %}</td>
+<td class="num">{% if m.money is not none %}{{ m.money|money }}{% if m.estimated %}<small>estimated</small>{% endif %}{% else %}–{% endif %}</td><td class="num"><b>{{ m.payback|years if m.payback is not none else "–" }}</b></td>
+<td><div class="next"><a class="plain" href="/energy/measures?edit={{ m.id }}#measure" aria-label="Change {{ m.description }}">Change</a><form method="post" action="/energy/measures/{{ m.id }}/delete" data-ask><button class="plain" aria-label="Delete {{ m.description }}">{{ icon("Trash2") }}</button></form></div></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p class="empty">No measure yet. Write down the first one below, for example LED lamps, a higher chiller temperature or an inverter on a pump.</p>{% endif %}
+<h2>{{ "Change this measure" if form.id else "Add a measure" }}</h2>
+{% if problem %}<p class="note bad" role="alert">{{ problem }}</p>{% endif %}
+<form class="panel measure" id="measure" method="post" action="/energy/measures" autocomplete="off"><input type="hidden" name="id" value="{{ form.id }}">
+<label class="wide">What will be done <input name="description" value="{{ form.description }}" maxlength="200" required placeholder="Replace 200 fluorescent tubes with LED"></label>
+<label>Category <select name="category">{% for name, words in categories.items() %}<option value="{{ name }}" {{ "selected" if name == form.category }}>{{ name }}: {{ words }}</option>{% endfor %}</select></label>
+<label>Type <select name="type">{% for t in types %}<option {{ "selected" if t == form.type }}>{{ t }}</option>{% endfor %}</select></label>
+<label>Investment cost, {{ cash }} <input name="cost" inputmode="decimal" maxlength="30" value="{{ form.cost }}" placeholder="0 if it costs nothing"></label>
+<div class="pair"><label>Energy saved in a year <input name="quantity" inputmode="decimal" maxlength="30" value="{{ form.quantity }}" placeholder="12000"></label><label>Unit <select name="unit">{% for unit, kind in units.items() %}<option value="{{ unit }}" {{ "selected" if unit == form.unit }}>{{ unit }}, {{ kind|lower }}</option>{% endfor %}</select></label></div>
+<label>Money saved in a year, {{ cash }} <input name="money" inputmode="decimal" maxlength="30" value="{{ form.money }}" placeholder="Empty: estimated from your bills"></label>
+<label>Status <select name="status">{% for t in statuses %}<option {{ "selected" if t == form.status }}>{{ t }}</option>{% endfor %}</select></label>
+{% if folders %}<label>Folder of the place <select name="folder" required>{% if form.folder_id is none %}<option value="">Choose</option>{% endif %}<option value="0" {{ "selected" if form.folder_id == 0 }}>No folder</option>{% for f in folders %}<option value="{{ f.id }}" {{ "selected" if f.id == form.folder_id }}>{{ f.name }}</option>{% endfor %}</select></label>{% endif %}
+<label class="wide" data-for="Rejected">Why it was rejected <input name="reason" value="{{ form.reason }}" maxlength="300"></label>
+<label data-for="Completed">Month completed <input type="month" name="completed" value="{{ form.completed }}" placeholder="2026-11"></label>
+<label class="tick" data-for="Completed"><input type="checkbox" name="measured" value="1" {{ "checked" if form.measured }}> The saving was measured over a year</label>
+<div class="next wide"><button class="button primary">{{ "Save the changes" if form.id else "Add the measure" }}</button>{% if form.id %}<a class="button second" href="/energy/measures">Cancel</a>{% endif %}</div></form>
+<details class="panel bi"><summary>{{ icon("CircleQuestionMark") }} How these figures are made</summary><ul>{{ parts.savings_rules(s) }}
+<li>The energy is turned into GJ and carbon with the same factors as on the Energy page.</li></ul></details>
+{% endblock %}

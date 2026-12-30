@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HESB Lens: receipts into checked records</title>
-<meta name="description" content="HESB Lens reads receipts, invoices and bills on your own computer and proves every answer against the printed text.">
+<title>HESB Lens: energy bills into a checked 12-month report</title>
+<meta name="description" content="HESB Lens reads energy bills and receipts on your own computer, checks the answers against the printed text and adds up 12 months of energy and carbon for EECA 2024.">
 <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/static/plus-jakarta-sans-latin-wght-normal.woff2">
 <link rel="stylesheet" href="/static/ui.css?v={{ version }}">
@@ -16,7 +16,7 @@
 <a class="skip" href="#home">Skip to content</a>
 <header><nav class="wrap" aria-label="Main"><a class="brand" href="#home"><img src="/static/mark.svg" alt="">HESB Lens</a>
 <div id="links"><i></i><a href="#home">Home</a><a href="#features">Features</a><a href="#how">How It Works</a><a href="#about">About</a><a href="#faq">FAQ</a></div>
-<div class="actions"><a class="plainlink" href="/upload">Add receipts</a><a class="button dark" href="/overview">Open workspace {{ icon("ArrowUpRight") }}</a><button id="menu" aria-label="Navigation menu" aria-expanded="false" aria-controls="links"><span></span><span></span></button></div>
+<div class="actions"><a class="plainlink" href="/energy">Energy</a><a class="button dark" href="/overview">Open workspace {{ icon("ArrowUpRight") }}</a><button id="menu" aria-label="Navigation menu" aria-expanded="false" aria-controls="links"><span></span><span></span></button></div>
 </nav></header>
 <main>
 <section id="home">
@@ -25,10 +25,10 @@
 <div class="sphere one"></div><div class="sphere two"></div><div class="sphere three"></div>
 <i class="glint"></i><i class="glint"></i><i class="glint"></i><i class="glint"></i></div>
 <div class="intro">
-<div class="badge">{{ icon("Sparkles") }} Reads English and Malay receipts</div>
-<h1>Every Receipt Read.<br><span>Every Answer <em>Checked.</em></span></h1>
-<p>HESB Lens reads receipts, invoices and bills on this computer,<br class="wide"> and checks each answer against the printed text.</p>
-<div class="buttons"><a class="button primary" href="/upload">Add receipts {{ icon("ArrowRight") }}</a><a class="button outline" href="/overview">{{ icon("LayoutDashboard") }} Open workspace</a></div>
+<div class="badge">{{ icon("Zap") }} For the 12-month energy data of EECA 2024</div>
+<h1>Every Energy Bill Read.<br><span>Every Answer <em>Checked.</em></span></h1>
+<p>From electricity, gas, steam and cooling bills to 12 months of energy,<br class="wide"> carbon and a report to print. It reads receipts too.</p>
+<div class="buttons"><a class="button primary" href="/upload">Add bills or receipts {{ icon("ArrowRight") }}</a><a class="button outline" href="/overview">{{ icon("LayoutDashboard") }} Open workspace</a></div>
 </div>
 <div class="stage">
 <div class="glassframe"><div class="app" id="heroApp" aria-label="Your workspace">
@@ -36,61 +36,63 @@
 <div class="workspace">{{ shell.top("Overview") }}<div class="canvas"><div class="appTitle"><h3>Overview</h3><a href="/overview">Open {{ icon("ArrowUpRight") }}</a></div><div class="view">{{ shell.dashboard(d) }}</div></div></div>
 </div></div>
 <div class="float done" aria-hidden="true">{{ icon("WifiOff") }}<div><b>No internet needed</b><small>The AI is on this computer</small></div></div>
-{% if d.read %}<div class="float progress" aria-hidden="true"><svg class="ringchart small" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="r0"/>{% if d.share %}<circle cx="60" cy="60" r="50" pathLength="100" class="c1" stroke-dasharray="{{ d.share }} 100" transform="rotate(-90 60 60)"/>{% endif %}</svg><div><small>Receipts approved</small><strong>{{ d.share }}%</strong></div></div>{% endif %}
+{% if d.places %}{% set p = d.places[0] %}<div class="float progress" aria-hidden="true"><svg class="ringchart small {{ p.level }}" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="r0"/><circle cx="60" cy="60" r="50" pathLength="100" class="c1" stroke-dasharray="{{ [p.percent, 100]|min|round(1) }} 100" transform="rotate(-90 60 60)"/></svg><div><small>Of the EECA limit{{ ", " ~ p.folder if p.folder and d.places|length > 1 }}</small><strong>{{ "{:,.0f}".format(p.percent) if p.percent >= 1 else "Under 1" }}%</strong></div></div>{% elif d.read %}<div class="float progress" aria-hidden="true"><svg class="ringchart small" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="r0"/>{% if d.share %}<circle cx="60" cy="60" r="50" pathLength="100" class="c1" stroke-dasharray="{{ d.share }} 100" transform="rotate(-90 60 60)"/>{% endif %}</svg><div><small>Documents approved</small><strong>{{ d.share }}%</strong></div></div>{% endif %}
 </div>
 </section>
 <section id="features" class="wrap section">
-<div class="title"><h2>Everything a Receipt Says.<br><em>Checked and Counted.</em></h2><p>From a photo to a finished expense report, with a person deciding at the end.</p></div>
+<div class="title"><h2>From the Bills to 12 Months of Energy.<br><em>Checked and Added Up.</em></h2><p>The 12-month baseline that EECA 2024 asks for, with a person deciding at the end.</p></div>
 <div class="bento">
-<article><h3>Reads photos, scans and PDFs</h3><p>Add one receipt or a ZIP with hundreds. The next one is prepared while the AI reads.</p><div class="art"><div class="panel projectList"><div class="row"><b>Receipts</b><small>Example</small></div>{% for n, k, t in (("Kedai Runcit Contoh", "Photo", "27.35"), ("Contoh Tenaga", "PDF", "187.85"), ("Restoran Selera Contoh", "Photo", "25.25")) %}<div class="line row">{{ icon("ReceiptText") }}<span>{{ n }}</span><small>{{ k }}</small><b>{{ t }}</b></div>{% endfor %}</div></div></article>
-<article><h3>Checks every answer</h3><p>The AI suggests. The printed text has to agree before an answer is marked Verified.</p><div class="art"><div class="flow"><span>{{ icon("Cpu") }} The AI reads 25.52</span><i></i><span>{{ icon("FileText") }} The print adds up to 25.25</span><i></i><span>{{ icon("Eye") }} You decide</span></div></div></article>
-<article><h3>Malay into English</h3><p>Item names are sorted into groups and put into English.</p><div class="art"><div class="panel tasks"><div class="row"><b>Items</b><small>Example</small></div>{% for a, b in (("BERAS WANGI", "Fragrant rice"), ("UBAT GIGI", "Toothpaste"), ("KERTAS A4", "A4 paper")) %}<div class="task">{{ icon("Languages") }}<span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div></article>
-<article><h3>Shows where it was printed</h3><p>Click an answer, and the receipt marks the line it came from.</p><div class="art"><div class="panel marked"><div><img src="/static/sample-receipt.webp" alt="" width="560" height="648"><i></i></div></div></div></article>
-<article><h3>Reports for the finance office</h3><p>A printed report or an Excel file, by month, category and shop.</p><div class="art"><div class="panel tasks"><div class="row"><b>Report</b><small>Example</small></div>{% for a, b in (("Groceries", "98.20"), ("Office and stationery", "68.70"), ("Food and drinks", "25.25")) %}<div class="task">{{ icon("ChartNoAxesColumn") }}<span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div></article>
-<article><h3>Your receipts stay with you</h3><p>The AI and the text reader work on this computer. Nothing is sent to the internet, and there is nothing to pay.</p><div class="art"><div class="phone"><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><b>Internet off</b><div class="seal">{{ icon("ShieldCheck") }}</div></div></div></article>
+<article><h3>12 months, month by month</h3><p>Electricity, gas, steam and cooling together in GJ, with the carbon, and the energy for each unit you make (SEC).</p><div class="art"><div class="panel"><div class="row"><b>Energy by month, GJ</b><small>Example</small></div><svg class="months" viewBox="0 0 552 112" aria-hidden="true"><path d="M0 12H552M0 51H552M0 90H552" class="grid"/>{% for name, h, t in (("Jan", 62, 22), ("Feb", 55, 19), ("Mar", 74, 26), ("Apr", 66, 21), ("May", 71, 28), ("Jun", 60, 20), ("Jul", 57, 18), ("Aug", 64, 23), ("Sep", 69, 25), ("Oct", 61, 21), ("Nov", 58, 20), ("Dec", 53, 17)) %}<g><rect x="{{ loop.index0 * 46 + 9 }}" y="{{ 90 - h }}" width="28" height="{{ h }}" rx="5"/><rect class="heat" x="{{ loop.index0 * 46 + 9 }}" y="{{ 90 - t }}" width="28" height="{{ t }}" rx="5"/><text x="{{ loop.index0 * 46 + 23 }}" y="107">{{ name }}</text></g>{% endfor %}</svg></div></div></article>
+<article><h3>How close to the EECA limit</h3><p>A place that uses 21,600 GJ in 12 months in a row falls under the Act. The bar turns red when it does.</p><div class="art"><div class="panel limit"><div class="row"><b>EECA 2024 limit</b><small>Example</small></div>{% for name, share, level, gj in (("Factory A", 100, "over", "29,964"), ("Factory B", 84, "near", "18,238"), ("Office", 1, "", "143")) %}<div class="place {{ level }}"><div class="row"><span>{{ name }}</span><b>{{ gj }} GJ</b></div><meter min="0" max="100" value="{{ share }}"></meter></div>{% endfor %}</div></div></article>
+<article><h3>Checks every answer</h3><p>The AI suggests. The printed bill has to agree before an answer is marked Verified.</p><div class="art"><div class="flow"><span>{{ icon("Cpu") }} The AI reads 3,148 kWh</span><i></i><span>{{ icon("FileText") }} The meter says 3,184 kWh</span><i></i><span>{{ icon("Eye") }} You decide</span></div></div></article>
+<article><h3>Electricity and thermal energy</h3><p>Each kind is turned into GJ with the factors of the Energy Commission.</p><div class="art"><div class="panel tasks"><div class="row"><b>Bills</b><small>Read in</small></div>{% for a, b, g in (("Electricity", "kWh", "Zap"), ("Natural gas", "MMBtu", "Layers"), ("Steam", "tonne", "Layers"), ("Chilled water", "RTh", "Layers")) %}<div class="task">{{ icon(g) }}<span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div></article>
+<article><h3>Receipts and invoices too</h3><p>Spending by month and group, with Malay item names put into English.</p><div class="art"><div class="panel tasks"><div class="row"><b>Items</b><small>Example</small></div>{% for a, b in (("BERAS WANGI", "Fragrant rice"), ("UBAT GIGI", "Toothpaste"), ("KERTAS A4", "A4 paper")) %}<div class="task">{{ icon("Languages") }}<span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div></article>
+<article><h3>Your bills stay with you</h3><p>The AI and the text reader work on this computer. Nothing is sent to the internet, and there is nothing to pay.</p><div class="art"><div class="phone"><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><b>Internet off</b><div class="seal">{{ icon("ShieldCheck") }}</div></div></div></article>
 </div>
 </section>
 <section id="platform" class="section"><div class="wrap">
-<div class="title"><h2>Try it with your receipts</h2><p>Drop them here. You can watch them being read in the workspace.</p></div>
+<div class="title"><h2>Try it with your bills</h2><p>Drop them here. You can watch them being read in the workspace.</p></div>
 <div class="stage"><div class="glassframe"><div class="app" id="adder">{{ shell.adder() }}</div></div></div>
 </div></section>
 <section id="about" class="wrap section split">
 <div><h2>Built to Be Checked.<br><em>Not Just Believed.</em></h2>
-<div id="benefits">{% for g, h, p in (("Layers", "Two readers on every page", "A text reader finds the printed words. The AI understands them. They have to agree."), ("SlidersHorizontal", "Doubt goes to a person", "When the proof is missing, the answer waits for you with the reason beside it."), ("ChartSpline", "Your corrections are kept", "Every change shows what it was before and when you changed it.")) %}<div>{{ icon(g) }}<div><h3>{{ h }}</h3><p>{{ p }}</p></div></div>{% endfor %}</div></div>
+<div id="benefits">{% for g, h, p in (("Layers", "Two readers on every page", "A text reader finds the printed words. The AI understands them. They have to agree."), ("SlidersHorizontal", "Doubt goes to a person", "When the proof is missing, the answer waits for you with the reason beside it."), ("ChartSpline", "Every figure can be traced", "Each total names the bills behind it, and each bill keeps its history: read, corrected, approved, and when.")) %}<div>{{ icon(g) }}<div><h3>{{ h }}</h3><p>{{ p }}</p></div></div>{% endfor %}</div></div>
 <div class="layers" aria-hidden="true"><div class="layer"></div><div class="layer"></div><div class="layer"><img src="/static/mark.svg" alt=""></div></div>
 </section>
 <section id="how" class="wrap section">
-<div class="title"><h2>From Photo to Report in Three Steps</h2></div>
+<div class="title"><h2>From Bill to Report in Three Steps</h2></div>
 <div class="split"><div class="stepArt" aria-hidden="true">
-<div class="stepMock"><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><h3>Add receipts</h3><p>Photos, PDFs or one ZIP</p><div class="mockdrop">{{ icon("Upload") }}</div></div>
-<div class="stepMock" hidden><h3>Is the total RM 25.25?</h3><p>The AI first read 25.52. The printed lines add up to 25.25.</p><div class="marked"><div><img src="/static/sample-receipt.webp" alt="" width="560" height="648"><i></i></div></div></div>
-<div class="stepMock" hidden><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><h3>Expense report</h3><div class="panel tasks">{% for a, b in (("Groceries", "98.20"), ("Office and stationery", "68.70"), ("Food and drinks", "25.25")) %}<div class="task"><span></span><span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div>
+<div class="stepMock"><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><h3>Add bills or receipts</h3><p>Photos, PDFs or one ZIP</p><div class="mockdrop">{{ icon("Upload") }}</div></div>
+<div class="stepMock" hidden><h3>Is the energy used 312 kWh?</h3><p>The AI first read 372. The bill prints 312 beside kWh.</p><div class="marked bill"><div><img src="/static/sample-bill.webp" alt="" width="900" height="484"><i></i></div></div></div>
+<div class="stepMock" hidden><div class="brand"><img src="/static/mark.svg" alt="">HESB Lens</div><h3>12-month energy report</h3><div class="panel tasks">{% for a, b in (("Electricity", "39,757 kWh"), ("Energy", "143 GJ"), ("Carbon", "29.4 tCO₂e")) %}<div class="task"><span></span><span>{{ a }}</span><b>{{ b }}</b></div>{% endfor %}</div></div>
 </div>
-<div id="steps">{% for q, a in (("Add", "Take clear photos, or use PDFs and scans. Drop them all at once."), ("Check", "Look only at the answers in doubt. The receipt shows you the printed line."), ("Report", "Approve, then print the report or download it for Excel.")) %}<div><button type="button" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="step{{ loop.index }}"><b>0{{ loop.index }}</b>{{ q }}<i class="plus"></i></button><div id="step{{ loop.index }}" class="fold"><div><p>{{ a }}</p></div></div></div>{% endfor %}</div></div>
+<div id="steps">{% for q, a in (("Add", "Take clear photos, or use PDFs and scans. Drop them all at once."), ("Check", "Look only at the answers in doubt. The bill shows you the printed line."), ("Report", "Approve, then print the 12-month energy report or download it for Excel. Receipts get a spending report.")) %}<div><button type="button" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="step{{ loop.index }}"><b>0{{ loop.index }}</b>{{ q }}<i class="plus"></i></button><div id="step{{ loop.index }}" class="fold"><div><p>{{ a }}</p></div></div></div>{% endfor %}</div></div>
 </section>
 {% if d.read %}<section class="wrap section" id="impact">
-<div class="title"><h2>Your receipts so far</h2><p>Counted from the receipts on this computer</p></div>
-<div id="stats">{% for g, n, t in (("ReceiptText", d.read, "Receipts read"), ("ListChecks", d.found, "Items found"), ("CircleCheck", counts.approved, "Receipts approved"), ("Eye", counts.review, "Waiting for you")) %}<article><div class="row"><b data-n="{{ n }}">{{ n }}</b>{{ icon(g) }}</div><p>{{ t }}</p></article>{% endfor %}</div>
+<div class="title"><h2>Your documents so far</h2><p>Counted from the documents on this computer</p></div>
+<div id="stats">{% for g, n, t in (("Files", d.read, "Documents read"), ("Zap", d.e.bills|length, "Energy bills in the 12 months"), ("CircleCheck", counts.approved, "Documents approved"), ("Eye", counts.review, "Waiting for you")) %}<article><div class="row"><b data-n="{{ n }}">{{ n }}</b>{{ icon(g) }}</div><p>{{ t }}</p></article>{% endfor %}</div>
 </section>{% endif %}
 <section id="faq" class="wrap section">
 <div class="title"><h2>Frequently Asked Questions</h2></div>
 <div id="faqs">{% for q, a in (
 ("Does HESB Lens need the internet?", "No. The AI and the text reader run on this computer, so it also works with the Wi-Fi off."),
-("How often is it right?", "In a test in December 2026 on 100 receipts that it had never seen, 90% of the shop names, dates, addresses and totals were right. On copies of the same receipts that a computer made to look like phone photos, it was 81%. That is why a person approves every receipt."),
+("Which energy bills can it read?", "Electricity bills, and bills for natural gas, LPG, steam and chilled water. Electricity was tested on real TNB bills. The others were tested only on sample bills that we made, because no real ones were found. Bills from Sabah and Sarawak are supported, but only three old pictures of them could be checked."),
+("Does it decide whether the Act applies to us?", "No. It adds up the energy on your approved bills and shows it beside the limit of 21,600 GJ in 12 consecutive months. Energy without a bill here, such as diesel or solar, can count too. The report is not an official form of the Energy Commission."),
+("How often is it right?", "On 6 real TNB bills that it had never seen, 72 of 78 answers were right. The 6 missing ones were the maximum demand, and no wrong energy use was marked Verified. This was a small test, in December 2026 with version 7.17. In a test in December 2026 with version 7.3.1 on 100 receipts that it had never seen, 90% of the shop names, dates, addresses and totals were right. On copies of the same receipts that a computer made to look like phone photos, it was 81%. That is why a person approves every document."),
 ("What do Verified and Needs review mean?", "Verified means that the printed text agrees with the answer. Needs review means that the proof is missing or something does not add up, so you should compare it with the picture. A Verified answer can still be wrong now and then."),
 ("Which files can I add?", "JPG, PNG, WEBP, BMP and TIFF photos, PDFs, and ZIP files that hold them. Up to " ~ settings.max_files_per_upload ~ " files in one ZIP, " ~ settings.max_file_mb ~ " MB each."),
-("How long does one receipt take?", "About 8 to 12 seconds on a laptop with a graphics chip. When you add many, the first answers of each receipt appear before the doubtful ones are read a second time.")) %}<div><button type="button" aria-expanded="false" aria-controls="answer{{ loop.index }}">{{ q }}<i class="plus"></i></button><div id="answer{{ loop.index }}" class="fold"><div><p>{{ a }}</p></div></div></div>{% endfor %}</div>
+("How long does one document take?", "On a laptop with a graphics chip, about 7 seconds for a receipt, 11 for a TNB bill as a PDF and 19 for a photo of one. When you add many, the first answers of each document appear before the doubtful ones are read a second time.")) %}<div><button type="button" aria-expanded="false" aria-controls="answer{{ loop.index }}">{{ q }}<i class="plus"></i></button><div id="answer{{ loop.index }}" class="fold"><div><p>{{ a }}</p></div></div></div>{% endfor %}</div>
 </section>
 <section class="wrap closeout">
 <img src="/static/glass.webp" alt=""><div class="sphere"></div><div class="glint"></div>
-<h2>Your Next Report<br><em>Starts With a Photo.</em></h2><p>Add your receipts and check the answers.</p>
-<a class="button primary" href="/upload">Add receipts {{ icon("ArrowRight") }}</a>
+<h2>Your Next Energy Report<br><em>Starts With a Bill.</em></h2><p>Add your bills and check the answers.</p>
+<a class="button primary" href="/upload">Add bills or receipts {{ icon("ArrowRight") }}</a>
 </section>
 </main>
 <footer><div class="wrap"><div class="footerGrid">
-<div><a class="brand" href="#home"><img src="/static/mark.svg" alt="">HESB Lens</a><p>Receipts into checked records,<br>on your own computer.</p></div>
-<div><b>Workspace</b><a href="/overview">Overview</a><a href="/upload">Add receipts</a><a href="/documents">Receipts</a></div>
-<div><b>Reports</b><a href="/reports">Reports</a><a href="/export.xlsx">Excel file</a><a href="/settings">Settings</a></div>
+<div><a class="brand" href="#home"><img src="/static/mark.svg" alt="">HESB Lens</a><p>Energy bills into a checked<br>12-month report, on your own computer.</p></div>
+<div><b>Workspace</b><a href="/overview">Overview</a><a href="/upload">Add bills or receipts</a><a href="/documents">Documents</a></div>
+<div><b>Reports</b><a href="/energy">Energy</a><a href="/reports">Spending</a><a href="/export.xlsx">Excel file</a><a href="/settings">Settings</a></div>
 <div><b>Learn</b><a href="#how">How It Works</a><a href="#about">About</a><a href="#faq">FAQ</a></div>
 </div><div class="legal"><span>HESB Lens {{ version }}</span><span id="ai" class="ai" role="status"></span></div></div></footer>
 </body></html>

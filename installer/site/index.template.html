@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download HESB Lens for Windows</title>
+<meta name="description" content="One setup file for HESB Lens. It installs the program, Ollama and the AI on a Windows computer, and tests them.">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap"><a class="brand" href="#main"><img src="mark.svg" alt="">HESB Lens</a><a class="opt" href="#install">How to install</a><a class="opt" href="#needs">What you need</a><a href="#questions">Questions</a></div></header>
+<main id="main">
+<div class="hero"><div class="wrap">
+<h1>One file sets up all of HESB Lens.</h1>
+<p class="lead">HESB Lens reads energy bills and receipts with an AI on your own computer, and adds them up to a 12-month energy report. The setup installs the program, Ollama and the AI, and then tests them.</p>
+<div class="get"><a class="button" href="@@EXE@@"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></svg>Download for Windows</a>
+<p>Version @@VERSION@@, @@SIZE@@ MB, free.<br>For Windows 10 and 11, 64-bit.</p></div>
+<figure><div class="shot"><img src="overview.webp" width="1360" height="965" alt="The Overview page of HESB Lens: electricity and carbon of 12 months, energy by month, and how close each place is to the EECA 2024 limit."></div><figcaption>The Overview page, with sample bills.</figcaption></figure>
+</div></div>
+
+<section class="wrap" id="install">
+<h2>How to install</h2>
+<ol class="steps">
+<li><h3>Open the file</h3><p>Open HESB-Lens-Setup.exe from your Downloads folder and choose Install. No administrator password is needed.</p></li>
+<li><h3>Let it download</h3><p>A black window shows the progress. Ollama and the AI are about 6 GB, so use Wi-Fi. If the internet stops, the setup can go on later from the same place.</p></li>
+<li><h3>Open HESB Lens</h3><p>At the end, the AI reads two sample receipts to show that it works. Then open HESB Lens from the desktop. From now on it works without the internet.</p></li>
+</ol>
+<div class="note"><h3>Windows may say "Windows protected your PC"</h3><p>The setup file has no paid signature, so Windows does not know who made it. Choose <b>More info</b>, then <b>Run anyway</b>. To be sure that the file is the right one, compare its SHA-256 code with the one <a href="#commands">below</a>.</p></div>
+</section>
+
+<section class="wrap" id="parts">
+<h2>What the setup installs</h2>
+<p>Ollama and the AI come straight from their makers. If Ollama is already on the computer, the setup uses it.</p>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>What it does</th><th>Licence</th><th class="num">Download</th></tr></thead>
+<tbody>
+<tr><th>HESB Lens @@VERSION@@</th><td>The program, with its own Python and text reader</td><td>In the setup file</td><td class="num">@@SIZE_GB@@ GB</td></tr>
+<tr><th><a href="https://ollama.com">Ollama</a> 0.40.26</th><td>Runs the AI on this computer</td><td>MIT</td><td class="num">2.1 GB</td></tr>
+<tr><th><a href="https://huggingface.co/unsloth/Qwen3.5-4B-MTP-GGUF">Qwen3.5 4B</a></th><td>The AI that reads the bills</td><td>Apache 2.0</td><td class="num">3.5 GB</td></tr>
+</tbody>
+<tfoot><tr><th>Together</th><td></td><td></td><td class="num">5.7 GB</td></tr></tfoot>
+</table></div>
+</section>
+
+<section class="wrap" id="needs">
+<h2>What the computer needs</h2>
+<div class="scroll"><table class="facts">
+<tbody>
+<tr><th>Windows</th><td>Windows 10 (22H2) or Windows 11, 64-bit</td></tr>
+<tr><th>Graphics card</th><td>NVIDIA with 6 GB or more is best, with driver 551.61 or newer. On our test laptop (RTX 4050, 6 GB) a receipt takes about 7 seconds. Without such a card, one page can take several minutes.</td></tr>
+<tr><th>Memory</th><td>16 GB, as in our test laptop</td></tr>
+<tr><th>Free space</th><td>12 GB on the Windows drive</td></tr>
+<tr><th>Internet</th><td>Only for the setup</td></tr>
+</tbody></table></div>
+</section>
+
+<section class="wrap" id="commands">
+<h2>Install with commands</h2>
+<p>For an IT person. Open PowerShell and paste this. It downloads the setup file, checks that it is the right one, and opens it.</p>
+<div class="command"><button class="copy" type="button">Copy</button><pre><code>$file = "$env:USERPROFILE\Downloads\HESB-Lens-Setup.exe"
+curl.exe -L -o $file @@EXE@@
+$code = (Get-FileHash $file -Algorithm SHA256).Hash
+$right = "@@SHA@@"
+if ($code -eq $right) { &amp; $file } else { "Wrong file. Do not open it." }</code></pre></div>
+<p style="margin-top:20px">SHA-256 of version @@VERSION@@:<br><span class="hash">@@SHA@@</span></p>
+</section>
+
+<section class="wrap" id="questions">
+<h2>Questions</h2>
+<div class="faq">
+<details><summary>Does every computer in the company need it?</summary><p>Every computer that opens HESB Lens needs its own setup for now, and each one keeps its own bills. Sharing one computer over the office network is not possible yet.</p></details>
+<details><summary>Do our bills go to the internet?</summary><p>No. The AI runs on the computer itself. HESB Lens only copies the bills to a USB stick or OneDrive folder if you switch on Backup and choose that place.</p></details>
+<details><summary>The setup stopped before the end. What now?</summary><p>Open the Start menu, then HESB Lens, then "Finish or repair the setup". It keeps what is already there and goes on.</p></details>
+<details><summary>How do I get a newer version?</summary><p>Close HESB Lens, download the setup file from this page again and open it. Your bills, answers and settings stay.</p></details>
+<details><summary>How do I remove it?</summary><p>Open Windows Settings, then Apps, and remove HESB Lens. Your bills stay in the folder HESB-Lens, inside your user folder, until you delete them. Ollama stays too, because other programs may use it. You can remove it in the same place.</p></details>
+<details><summary>Can the answers be wrong?</summary><p>Yes. HESB Lens compares the AI's answers with the printed text and marks what is in doubt, but a person should check every document before approving it.</p></details>
+</div>
+</section>
+</main>
+<footer><div class="wrap"><p>HESB Lens is a university final year project.</p><a href="https://github.com/mink82381-lang/hesb-lens">Source code</a><a href="licenses.txt">Font licences</a></div></footer>
+<script>
+document.querySelector(".copy").addEventListener("click", async e => {
+  const button = e.currentTarget, code = document.querySelector("pre code");
+  try { await navigator.clipboard.writeText(code.textContent); button.textContent = "Copied"; }
+  catch { getSelection().selectAllChildren(code); button.textContent = "Press Ctrl+C"; }
+  setTimeout(() => button.textContent = "Copy", 2000);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# HESB Lens settings. Change a value, save, then restart HESB Lens.
+
+organisation = ""              # printed at the top of reports, for example "Finance Department"
+
+model = "qwen3.5:4b"          # any image model installed in Ollama
+ollama_url = "http://127.0.0.1:11434"
+ai_enabled = true             # false: read with text rules only
+ai_timeout_seconds = 300      # how long to wait for one page
+ai_keep_minutes = 30          # how long the AI stays in memory after its last work
+
+day_first = true              # 03/04/2026 means 3 April
+default_currency = "MYR"
+
+max_file_mb = 25
+max_files_per_upload = 500
+max_pages = 10                # pages read from one PDF
+
+data_dir = "data"             # your documents and database
+port = 8765

@@ -61,3 +61,13 @@ def test_a_brand_and_its_company_are_not_one_name():
     assert "joined" in why and better == "Old Town Kopitiam Sdn Bhd"
     page = lines("SYARIKAT PERNIAGAAN GIN KEE", "SDN BHD", "NO 5 JALAN A")
     assert strict.doubt("seller", "SYARIKAT PERNIAGAAN GIN KEE SDN BHD", page, (0, 1), lambda: page) == ("", "")
+
+
+def test_a_fuel_brand_alone_gives_way_to_the_name_of_the_station():
+    from conftest import lines
+    page = lines("PETRONAS", "STESEN MINYAK PETRONAS ABIE", "PS Taman Universiti 1", "Lot PTD 44992, Jalan Pendidikan")
+    assert strict.station("PETRONAS", page) == "STESEN MINYAK PETRONAS ABIE"
+    page = lines("PETRONAS", "Roshan Jaan Enterprise", "PS Taman Sri Sentosa", "Lot 737, Taman Sri Sentosa")
+    assert strict.station("PETRONAS Roshan Jaan Enterprise", page) == strict.station("PETRONAS", page) == "Roshan Jaan Enterprise"
+    assert strict.station("PETRONAS", lines("PETRONAS", "PS TAMAN MAJU", "CASHIER: ALI")) == "PETRONAS"
+    assert strict.station("SHELLFISH HOUSE SDN BHD", page) == "SHELLFISH HOUSE SDN BHD"

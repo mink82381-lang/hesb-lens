@@ -9,7 +9,7 @@ The page shows how the question was understood, and every receipt behind the ans
 """
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 
@@ -100,7 +100,7 @@ GROUPED = (("month", r"\b(?:each|every|per|by|which|what|setiap|sebulan)\s*(?:mo
            ("category", r"\b(?:each|every|per|by|which|what)\s+(?:categor\w+|kind of (?:receipt|spending))|\bkategori\b"),
            ("item", r"\b(?:each|every|per|by|which|what)\s+(?:item|product|barang)"))
 KINDS = (("category", "Electricity and water", r"\b(?:electricity|water bills?|utilit\w+|elektrik|bil air|tnb)\b"),
-         ("category", "Fuel and transport", r"\b(?:petrol|fuel|diesel|transport\w*|parking|toll?s?|minyak kereta)\b"),
+         ("category", "Fuel and transport", r"\b(?:petrol|fuel|diesel|travel\w*|perjalanan|transport\w*|parking|toll?s?|minyak kereta)\b"),
          ("category", "Medical", r"\b(?:medical|health\w*|clinic|doctor|pharmacy|klinik|farmasi)\b"),
          ("category", "Phone and internet", r"\b(?:phone bills?|internet|telefon)\b"),
          ("category", "Groceries", r"\b(?:grocer\w+|barang dapur)\b"),
@@ -411,6 +411,40 @@ def _receipts(n: int) -> str:
     return f"{n} receipt{'' if n == 1 else 's'}"
 
 
+def _listed(entries: list[dict]) -> dict:
+    return {"rows": [{"doc": e["doc"], "shop": e["shop"], "what": e["what"], "date": e["date"].isoformat() if e["date"] else "",
+                      "amount": _amount(e["currency"], e["amount"]) if e["amount"] is not None else "Not known"} for e in entries[:ROWS]],
+            "more": max(0, len(entries) - ROWS)}
+
+
+# The kind of item and the kind of receipt that mean nearly the same.
+SAME_KIND = {"Food": "Food and drinks", "Drinks": "Food and drinks", "Medicine and health": "Medical", "Hardware and tools": "Repairs and hardware",
+             "Office and stationery": "Office and stationery", "Fuel and transport": "Fuel and transport"}
+
+
+def _nearby(plan: Plan, docs: list[dict]) -> tuple[str, list[dict]]:
+    """No item is in the group Medicine and health, but there is a clinic receipt: say so, without calling it the answer.
+    The same the other way round, for a category without receipts."""
+    if plan.item or plan.show in ("tax", "energy") or not (plan.item_group or plan.category):
+        return "", []
+    if plan.item_group:
+        other = SAME_KIND.get(plan.item_group, "")
+        near = replace(plan, item_group="", category=other, by="none")
+    else:
+        other = next((g for g, c in SAME_KIND.items() if c == plan.category), "")
+        near = replace(plan, item_group=other, category="", by="none")
+    entries = [e for e in _entries(near, docs, []) if e["amount"] is not None] if other else []
+    if not entries:
+        return "", []
+    sums = defaultdict(Decimal)
+    for e in entries:
+        sums[e["currency"]] += e["amount"]
+    total, n = " and ".join(_amount(c, v) for c, v in sorted(sums.items())), len({e["doc"] for e in entries})
+    if near.category:
+        return f" But {_receipts(n)} in the category {other} {'has' if n == 1 else 'have'} a total of {total}.", entries
+    return f" But items in the group {other} cost {total}, on {_receipts(n)}.", entries
+
+
 def answer(plan: Plan, docs: list[dict], waiting: int = 0, folder_name: str = "All folders") -> dict:
     """docs: the approved documents. waiting: how many read documents are not approved yet."""
     if plan.unclear:
@@ -431,11 +465,12 @@ def answer(plan: Plan, docs: list[dict], waiting: int = 0, folder_name: str = "A
             out["notes"].append(f"On {_receipts(unknown)} no tax amount was found.")
         else:
             out["notes"].append(f"{unknown} amount{'' if unknown == 1 else 's'} could not be read and {'is' if unknown == 1 else 'are'} not in the sum.")
-    if plan.item or plan.item_group or plan.by in ("item", "item_group"):
+    if known and (plan.item or plan.item_group or plan.by in ("item", "item_group")):
         out["notes"].append("These are item prices as printed. Tax, rounding and discounts on the whole receipt are not in them.")
     if not known and not (entries and plan.show in ("count", "list")):
         missing = f"No approved receipt from “{plan.shop}”" if plan.shop and not any(is_shop(plan.shop, d) for d in docs) else "No approved receipt matches this"
-        return {**out, "text": missing + "."}
+        more, near = _nearby(plan, docs)
+        return {**out, "text": missing + "." + more, **_listed(near)}
 
     used = entries if plan.show in ("count", "list") else known
     receipts = len({e["doc"] for e in used})
@@ -502,7 +537,5 @@ def answer(plan: Plan, docs: list[dict], waiting: int = 0, folder_name: str = "A
                 out["text"] += f" The difference is {_amount(order[0], abs(a - b))}."
     if plan.show not in ("largest", "smallest") or plan.by != "none":
         used = sorted(used, key=lambda e: (e["date"] or date.min, e["doc"]), reverse=True)
-    out["rows"] = [{"doc": e["doc"], "shop": e["shop"], "what": e["what"], "date": e["date"].isoformat() if e["date"] else "",
-                    "amount": _amount(e["currency"], e["amount"]) if e["amount"] is not None else "Not known"} for e in used[:ROWS]]
-    out["more"] = max(0, len(used) - ROWS)
+    out.update(_listed(used))
     return out
