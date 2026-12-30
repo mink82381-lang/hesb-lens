@@ -2,22 +2,40 @@
 
 The pages are drawn by WebView2, a part of Windows 10 and 11. When it is missing, HESB Lens opens in the browser.
 Closing the window stops HESB Lens."""
+import base64
 import ctypes
 import logging
 import os
 import sys
-import threading
 import threading
 import webbrowser
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 NAME = "HESB Lens"
-ICON = Path(__file__).parent / "web" / "static" / "hesb-lens.ico"
+STATIC = Path(__file__).parent / "web" / "static"
+ICON = STATIC / "hesb-lens.ico"
 UNSAVED = "• "  # app.js puts this before the title of a page with changes that are not saved
 WAITING = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>HESB Lens</title><style>
 html{height:100%}body{height:100%;margin:0;display:grid;place-content:center;justify-items:center;gap:22px;background:#f7f7fc;color:#23213a;font:600 17px "Segoe UI",sans-serif}
 svg{width:76px}p{margin:0}</style><body>MARK<p>Opening HESB Lens…</p></body></html>"""
+
+
+def opening() -> str:
+    """The turning 3D H, shown while the pages start. Everything is inside the page, because nothing can be fetched yet."""
+    def data(name: str, kind: str) -> str:
+        return f"data:{kind};base64,{base64.b64encode((STATIC / name).read_bytes()).decode()}"
+    try:
+        font = data("plus-jakarta-sans-latin-wght-normal.woff2", "font/woff2")
+        return f"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>HESB Lens</title><style>
+@font-face{{font-family:Jakarta;src:url({font});font-weight:200 800}}body{{margin:0}}{(STATIC / "lens-intro.css").read_text(encoding="utf-8")}</style>
+<body><div id="lens-intro" role="status" aria-label="Opening HESB Lens" data-startup><div class="lens-emblem" aria-hidden="true">
+<img src="{data("lens-still.webp", "image/webp")}" alt=""><video muted loop playsinline preload="none" data-clip="{data("lens-spin.webm", "video/webm")}"></video></div>
+<div class="lens-name" aria-hidden="true">HESB Lens</div><div class="lens-track" aria-hidden="true"></div></div>
+<script>{(STATIC / "lens-intro.js").read_text(encoding="utf-8")}</script></body></html>"""
+    except OSError:  # a missing picture must not stop HESB Lens
+        log.exception("The opening animation cannot be shown")
+        return WAITING.replace("MARK", (STATIC / "mark.svg").read_text(encoding="utf-8"))
 
 
 def say(text: str, ask: bool = False) -> bool:
@@ -67,8 +85,7 @@ class AppWindow:
             webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["HESB_LENS_TEST_PORT"])
         if Path(sys.executable).name.lower().startswith("python"):  # else the taskbar shows it as Python
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HESBLens.HESBLens")
-        mark = (ICON.parent / "mark.svg").read_text(encoding="utf-8")
-        self.window = webview.create_window(NAME, html=WAITING.replace("MARK", mark), width=1360, height=860, min_size=(760, 560),
+        self.window = webview.create_window(NAME, html=opening(), width=1360, height=860, min_size=(760, 560),
                                             maximized=True, background_color="#F7F7FC", text_select=True, zoomable=True)
         self.window.events.before_show += lambda: self._prepare(self.window)
         self.window.events.closing += self._may_close

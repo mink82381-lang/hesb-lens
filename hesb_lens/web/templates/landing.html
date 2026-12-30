@@ -10,9 +10,14 @@
 <link rel="stylesheet" href="/static/ui.css?v={{ version }}">
 <link rel="stylesheet" href="/static/landing.css?v={{ version }}">
 <link rel="stylesheet" href="/static/landing-lens.css?v={{ version }}">
+<link rel="stylesheet" href="/static/lens-intro.css?v={{ version }}">
 <script defer src="/static/app.js?v={{ version }}"></script><script defer src="/static/glass.js?v={{ version }}"></script><script defer src="/static/landing.js?v={{ version }}"></script>
 </head>
 <body class="landing">
+<div id="lens-intro" role="status" aria-label="Opening HESB Lens" hidden>
+<div class="lens-emblem" aria-hidden="true"><img src="/static/lens-still.webp?v={{ version }}" alt="" width="320" height="320"><video width="320" height="320" muted loop playsinline preload="none" data-clip="/static/lens-spin.webm?v={{ version }}"></video></div>
+<div class="lens-name" aria-hidden="true">HESB Lens</div><div class="lens-track" aria-hidden="true"></div></div>
+<script src="/static/lens-intro.js?v={{ version }}"></script>
 <a class="skip" href="#home">Skip to content</a>
 <header><nav class="wrap" aria-label="Main"><a class="brand" href="#home"><img src="/static/mark.svg" alt="">HESB Lens</a>
 <div id="links"><i></i><a href="#home">Home</a><a href="#features">Features</a><a href="#how">How It Works</a><a href="#about">About</a><a href="#faq">FAQ</a></div>

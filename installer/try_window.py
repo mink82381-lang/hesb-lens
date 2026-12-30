@@ -13,7 +13,8 @@ from pathlib import Path
 
 import httpx
 from PIL import ImageGrab
-from playwright.sync_api import sync_playwright
+from websockets.sync.client import connect as socket
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 pictures, command = Path(sys.argv[1]), sys.argv[2:]
 pictures.mkdir(parents=True, exist_ok=True)
@@ -85,12 +86,44 @@ def good(text: str):
     print("[OK]", text, flush=True)
 
 
+def go(page, address: str):
+    """HESB Lens may be on its way to another page by itself, for example to a document that was just read."""
+    for last in (False, False, True):
+        try:
+            page.goto(address)
+            return page.wait_for_load_state("networkidle")
+        except PlaywrightError as exc:
+            if last or "interrupted by another navigation" not in str(exc):
+                raise
+            page.wait_for_timeout(1500)
+
+
 before = {title for _, _, title in windows()}
 began = time.monotonic()
 start()
 form = until(lambda: ours("WindowsForms"), 60, "the window did not open")[0]
 good(f"The window is there after {time.monotonic() - began:.1f} s")
 picture("1-opening")
+LOOK = """(() => { const v = document.querySelector('#lens-intro[data-startup] video'); return v && JSON.stringify({time: v.currentTime,
+ playing: !!document.querySelector('.lens-playing'), still: matchMedia('(prefers-reduced-motion: reduce)').matches}) })()"""
+
+
+def turning():
+    """The 3D H of the opening screen: how far it has turned. The screen is gone when the pages are ready."""
+    tab = next(t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False, timeout=5).json() if t["type"] == "page")
+    with socket(tab["webSocketDebuggerUrl"], origin=None) as line:
+        line.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": LOOK}}))
+        found = json.loads(line.recv(timeout=5))["result"]["result"].get("value")
+    if found is None:
+        assert tab["url"].startswith(URL), tab["url"]
+        raise SystemExit("PROBLEM: the opening screen was gone before the H turned")
+    found = json.loads(found)
+    return found if found["still"] or (found["playing"] and found["time"] > 0.4) else None
+
+
+seen = until(turning, 30, "the 3D H does not turn")
+picture("1b-turning")
+good(f"The opening screen after {time.monotonic() - began:.1f} s: {seen}")
 until(status, 120, "the pages did not start")
 with sync_playwright() as p:
     def connect():
@@ -115,16 +148,16 @@ with sync_playwright() as p:
     good("A second click brings the same window back")
 
     httpx.post(f"{URL}/ai", data={"use": "off"}, trust_env=False)  # this looks at the window, not at the AI
-    page.goto(f"{URL}/upload")
+    go(page, f"{URL}/upload")
     page.set_input_files("#files", str(Path(__file__).resolve().parent.parent / "samples" / "receipt.png"))
     until(lambda: (lambda c: c["review"] + c["ready"] + c["approved"])(status()["counts"]), 120, "the sample was not read")
-    page.goto(f"{URL}/documents/1")
+    go(page, f"{URL}/documents/1")
     page.wait_for_load_state("networkidle")
     time.sleep(1)
     picture("3-document")
     good("A receipt was added and read in the window")
 
-    page.goto(f"{URL}/overview")
+    go(page, f"{URL}/overview")
     page.evaluate("open('/documents/1/page/0.jpg', '_blank')")
     until(lambda: [w for w in windows() if w[2] == "HESB Lens picture"], 20, "the picture did not open in a small window")
     time.sleep(1)
@@ -132,7 +165,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)  # lets playwright notice the new window
     good("A picture opens in a small window")  # it stays open, and must close together with HESB Lens
 
-    page.goto(f"{URL}/documents/1")
+    go(page, f"{URL}/documents/1")
     page.locator("form [name=seller]").first.fill("A changed name")
     assert page.title().startswith("• ")
     user32.PostMessageW(form, 0x0010, 0, 0)  # the X of the window
@@ -143,7 +176,7 @@ with sync_playwright() as p:
     time.sleep(2)
     assert ours("WindowsForms") and status()
     good("It asks before it closes a page with changes, and Cancel keeps it open")
-    page.goto(f"{URL}/overview")  # leaving the page asks as well; playwright says yes
+    go(page, f"{URL}/overview")  # leaving the page asks as well; playwright says yes
     page.wait_for_load_state("networkidle")
     browser.close()
 
@@ -157,7 +190,6 @@ time.sleep(3)
 good("It opens again at once")
 
 # Playwright changes how files are saved, so this window is steered without it
-from websockets.sync.client import connect as socket
 tab = until(lambda: next((t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False).json() if t["type"] == "page" and t["url"].startswith(URL)), None), 60, "no page")
 known = {h for h, _, _ in windows()}
 with socket(tab["webSocketDebuggerUrl"], origin=None) as line:

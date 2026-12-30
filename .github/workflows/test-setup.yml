@@ -42,6 +42,27 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content "$h\data\hesb-lens*.log"
           if ($code) { exit $code }
+          Get-Process 'HESB Lens' -ErrorAction SilentlyContinue | Wait-Process -Timeout 20 -ErrorAction Stop  # nothing may stay behind
+          "--- Remove it, then install it again: the bills come back"
+          Add-Content "$h\settings.toml" "# mine"
+          Start-Process "$h\uninstall.exe" -ArgumentList "/S"
+          foreach ($i in 1..60) { Start-Sleep 1; if (-not (Test-Path "$h\uninstall.exe")) { break } }
+          Start-Sleep 2
+          $left = (Get-ChildItem $h -Force | Sort-Object Name).Name -join " "
+          if ($left -ne "data settings.toml") { throw "Left after removing: $left" }
+          Set-Content "$h\START.cmd" "theirs"
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 3 -or (Test-Path "$h\runtime")) { throw "A folder with other files was not refused: $($p.ExitCode)" }
+          Remove-Item "$h\START.cmd"
+          $p = Start-Process .\HESB-Lens-Setup.exe -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode) { throw "Installing again ended with $($p.ExitCode)" }
+          if ((Get-Content "$h\settings.toml" -Raw) -notmatch "# mine") { throw "The settings are gone" }
+          Start-Process $link.TargetPath
+          $s = $null
+          foreach ($i in 1..60) { Start-Sleep 2; try { $s = Invoke-RestMethod http://127.0.0.1:8765/status; break } catch {} }
+          if (($s.counts.review + $s.counts.ready + $s.counts.approved) -ne 1) { throw "The bill did not come back: $($s.counts)" }
+          "[OK] Installed again in the same folder, and the bill is back"
+          Get-Process 'HESB Lens' | ForEach-Object { $_.CloseMainWindow() | Out-Null; if (-not $_.WaitForExit(40000)) { throw "It did not close" } }
           Remove-Item "$h\data" -Recurse
       - name: Ollama, the AI and the test receipts
         run: |

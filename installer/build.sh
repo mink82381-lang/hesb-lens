@@ -26,7 +26,7 @@ if [ ! -d cache/runtime ]; then
   ( cd cache/runtime; rm -rf include libs Lib/test Lib/idlelib Lib/tkinter Lib/ensurepip Lib/turtledemo DLLs/_tkinter.pyd DLLs/tcl* DLLs/tk* tcl
     cd Lib/site-packages; rm -rf bin pip pip-* pytest _pytest pytest-* cv2/opencv_videoio_ffmpeg*.dll openvino/libs/*.lib openvino/libs/openvino_intel_npu_compiler.dll \
        openvino/libs/openvino_intel_{npu,gpu}_plugin.dll openvino/libs/cache.json openvino/libs/openvino_{tensorflow,tensorflow_lite,pytorch,gguf,paddle}_frontend.dll \
-       openvino/include pygments pygments-* PIL/_avif*.pyd webview/lib/runtimes/win-{arm64,x86} webview/lib/*.aar webview/lib/*.jar; find numpy onnxruntime -type d -name tests -prune -exec rm -rf {} + )
+       openvino/include pygments pygments-* PIL/_avif*.pyd; find numpy onnxruntime -type d -name tests -prune -exec rm -rf {} + )
 fi
 cp -r cache/runtime stage/runtime
 cp -r src/hesb_lens stage/; find stage -name __pycache__ -type d -prune -exec rm -rf {} +

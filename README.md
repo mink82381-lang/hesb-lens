@@ -285,6 +285,16 @@ The page **Backup** asks for a second place: a USB drive, a OneDrive folder or a
 
 The place is kept in `data\backup.json`, not in the database, so the database has no new table or column.
 
+## New in 7.29.0: a 3D opening screen
+
+- While HESB Lens opens, its 3D H turns on the screen. It uses the waiting time that was there already and does not add any.
+- Opened in a browser, the front page shows the same animation once for each tab.
+- When "Animation effects" is off in Windows (Settings, Accessibility, Visual effects), the H stands still.
+
+## New in 7.28.1
+
+Only the setup file changed: after removing HESB Lens, it can be installed in the same folder again, and the bills that were kept come back. The setup refused that folder before.
+
 ## New in 7.28.0: a window of its own
 
 HESB Lens opens like other programs: its own window, name and icon in the taskbar, no browser and no black window.

@@ -1,0 +1,57 @@
+/* HESB Lens startup only. The main UI remains independent of this layer. */
+#lens-intro {
+  --size: clamp(110px, 24vmin, 286px);
+  position: fixed; inset: 0; z-index: 2147483646;
+  display: grid; place-content: center; justify-items: center;
+  overflow: hidden; pointer-events: none; user-select: none;
+  color: #101020; background:
+    radial-gradient(ellipse 43% 53% at 50% 40%, #fff 15%, #ffffff00),
+    radial-gradient(ellipse 47% 59% at 8% 38%, #e1dcff 0%, #ebe6ff00),
+    radial-gradient(ellipse 49% 50% at 91% 73%, #dfd9ff 0%, #dedbff00),
+    radial-gradient(ellipse 38% 70% at 0% 104%, #d5edff, #e2efff00),
+    radial-gradient(ellipse 40% 60% at 103% 0%, #d9efff, #e2efff00),
+    #f8f8ff;
+  opacity: 1; transition: opacity 180ms ease-out;
+}
+#lens-intro[hidden] {display:none}
+#lens-intro.lens-leave {opacity:0}
+#lens-intro::before, #lens-intro::after {
+  content: ""; width: 104vw; aspect-ratio:1; position:absolute; border-radius:50%; z-index:-1;
+  border:1.5px solid #ffffffc9;
+  box-shadow:0 0 0 5px #ffffff20,0 0 0 7px #fff6,0 0 22px 5px #fff9,0 0 48px 18px #9485fa20,inset 0 0 32px 6px #af9cf42e,inset 0 0 0 18px #ffffff37,inset 0 0 0 20px #ffffff6e;
+}
+#lens-intro::before {bottom:47%;right:76%}
+#lens-intro::after {top:47%;left:76%}
+#lens-intro .lens-emblem {
+  width:var(--size); height:var(--size); position:relative; margin-top:calc(var(--size)*-.18);
+}
+#lens-intro .lens-emblem::after {
+  content:"";position:absolute;bottom:4%;left:14%;width:72%;height:9%;
+  background:radial-gradient(ellipse, #4c23c93b 0%, #6741cd00 68%);
+  filter:blur(3px);animation:lens-breathe 3.6s ease-in-out infinite;
+}
+#lens-intro img,#lens-intro video {width:100%;height:100%;display:block;position:absolute;inset:0;object-fit:contain}
+#lens-intro video {visibility:hidden}
+#lens-intro .lens-playing video {visibility:visible}
+#lens-intro .lens-playing img {visibility:hidden}
+#lens-intro .lens-name {
+  font:800 calc(var(--size)*.221)/1.18 Jakarta,"Segoe UI",sans-serif;
+  letter-spacing:-.048em;word-spacing:.058em; color:#101020;
+  margin:calc(var(--size)*.045) 0 calc(var(--size)*.146);
+}
+#lens-intro .lens-track {
+  width:calc(var(--size)*.71); height:clamp(3px,.41vmin,5px);border-radius:12px;
+  overflow:hidden;background:#e6e2fc; position:relative;
+}
+#lens-intro .lens-track::before {
+  content:"";position:absolute;inset:0;width:45%;border-radius:inherit;
+  background:linear-gradient(90deg,#7952f2,#5734eb,#5684ff);
+  animation:lens-slide 1.8s cubic-bezier(.52,.08,.48,.92) infinite;
+}
+@keyframes lens-slide {0%{transform:translateX(-104%)}100%{transform:translateX(228%)}}
+@keyframes lens-breathe {50%{transform:scale(.68);opacity:.62}}
+@media (prefers-reduced-motion:reduce){
+  #lens-intro {transition:none}
+  #lens-intro .lens-emblem::after, #lens-intro .lens-track::before {animation:none}
+  #lens-intro .lens-track {visibility:hidden}
+}
