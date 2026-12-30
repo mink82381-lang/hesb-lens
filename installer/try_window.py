@@ -108,14 +108,19 @@ LOOK = """(() => { const v = document.querySelector('#lens-intro[data-startup] v
  playing: !!document.querySelector('.lens-playing'), still: matchMedia('(prefers-reduced-motion: reduce)').matches}) })()"""
 
 
+timeline = []
+
+
 def turning():
     """The 3D H of the opening screen: how far it has turned. The screen is gone when the pages are ready."""
     tab = next(t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False, timeout=5).json() if t["type"] == "page")
     with socket(tab["webSocketDebuggerUrl"], origin=None) as line:
         line.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": LOOK}}))
         found = json.loads(line.recv(timeout=5))["result"]["result"].get("value")
+    timeline.append(f"{time.monotonic() - began:.1f} s {tab['url'][:30]} {found}")
     if found is None:
         assert tab["url"].startswith(URL), tab["url"]
+        print("\n".join(timeline))
         raise SystemExit("PROBLEM: the opening screen was gone before the H turned")
     found = json.loads(found)
     return found if found["still"] or (found["playing"] and found["time"] > 0.4) else None
@@ -123,6 +128,7 @@ def turning():
 
 seen = until(turning, 30, "the 3D H does not turn")
 picture("1b-turning")
+print("\n".join(timeline))
 good(f"The opening screen after {time.monotonic() - began:.1f} s: {seen}")
 until(status, 120, "the pages did not start")
 with sync_playwright() as p:
