@@ -93,7 +93,8 @@ picture("1-opening")
 until(status, 120, "the pages did not start")
 with sync_playwright() as p:
     browser = until(lambda: p.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30, "no connection to the window")
-    page = until(lambda: next((x for x in browser.contexts[0].pages if x.url.startswith(URL)), None), 60, "the front page did not open")
+    page = browser.contexts[0].pages[0]
+    page.wait_for_url(URL + "/**", timeout=60_000)
     page.wait_for_load_state("networkidle")
     good(f"The front page is there after {time.monotonic() - began:.1f} s: {page.title()}")
     time.sleep(2)
@@ -123,6 +124,7 @@ with sync_playwright() as p:
     until(lambda: len([w for w in windows() if w[1] == "Chrome_WidgetWin_1"]), 20, "the picture did not open in a small window")
     time.sleep(1)
     picture("4-picture-window")
+    page.wait_for_timeout(500)  # lets playwright notice the new window
     next(x for x in browser.contexts[0].pages if x.url.endswith("0.jpg")).close()
     good("A picture opens in a small window")
 

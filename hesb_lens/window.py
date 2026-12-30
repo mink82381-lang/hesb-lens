@@ -59,6 +59,7 @@ class AppWindow:
         edgechromium.EdgeChrome.on_new_window_request = new_window
         self.webview, self.home = webview, home
         webview.settings["ALLOW_DOWNLOADS"] = True  # asks where to save the Excel file
+        webview.settings["ALLOW_FILE_URLS"] = False
         if os.environ.get("HESB_LENS_TEST_PORT"):  # only for installer/try_window.py
             webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["HESB_LENS_TEST_PORT"])
         if Path(sys.executable).name.lower().startswith("python"):  # else the taskbar shows it as Python
