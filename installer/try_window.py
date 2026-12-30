@@ -20,6 +20,7 @@ pictures, command = Path(sys.argv[1]), sys.argv[2:]
 pictures.mkdir(parents=True, exist_ok=True)
 URL, user32 = "http://127.0.0.1:8765", ctypes.windll.user32
 user32.SetProcessDPIAware()
+user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(1), 2)  # "Animation effects" on; Windows Server has them off
 env = {**os.environ, "HESB_LENS_TEST_PORT": "9333"}
 
 
@@ -123,7 +124,7 @@ def turning():
         print("\n".join(timeline))
         raise SystemExit("PROBLEM: the opening screen was gone before the H turned")
     found = json.loads(found)
-    return found if found["still"] or (found["playing"] and found["time"] > 0.4) else None
+    return found if found["playing"] and found["time"] > 0.4 else None
 
 
 seen = until(turning, 30, "the 3D H does not turn")

@@ -129,7 +129,8 @@ class AppWindow:
     def let_it_turn(self):
         """The pages can be ready before Windows shows anything. Then the opening screen would only flash, or not be seen at all."""
         if self.window.events.loaded.wait(10):
-            time.sleep(max(0, self.loaded_at + SEEN - time.monotonic()))
+            now = time.monotonic()
+            time.sleep(max(0, (self.loaded_at or now) + SEEN - now))  # _loaded runs beside this and may be a moment later
 
     def _loaded(self):
         self.loaded_at = self.loaded_at or time.monotonic()  # the first page is the opening screen

@@ -1,4 +1,8 @@
 """The 3D H while HESB Lens opens."""
+import threading
+import time
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 
 from hesb_lens import window
@@ -16,6 +20,19 @@ def test_a_missing_file_does_not_stop_the_window(monkeypatch, tmp_path):
     (tmp_path / "mark.svg").write_text("<svg></svg>")
     monkeypatch.setattr(window, "STATIC", tmp_path)
     assert "Opening HESB Lens" in window.opening()
+
+
+def test_it_waits_only_when_the_pages_are_faster(monkeypatch):
+    slept, now = [], time.monotonic()
+    monkeypatch.setattr(window.time, "sleep", slept.append)
+    monkeypatch.setattr(window.time, "monotonic", lambda: now)
+    app = object.__new__(window.AppWindow)
+    app.window = SimpleNamespace(events=SimpleNamespace(loaded=threading.Event()))
+    app.window.events.loaded.set()
+    for loaded_at, wait in ((now - 0.5, window.SEEN - 0.5), (now - 20, 0), (0.0, window.SEEN)):
+        app.loaded_at = loaded_at
+        app.let_it_turn()
+        assert abs(slept.pop() - wait) < 0.001
 
 
 def test_the_front_page_has_it_and_the_files_exist(settings):
