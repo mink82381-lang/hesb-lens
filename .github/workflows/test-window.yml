@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt
+      - name: Folders many times, new test
+        run: foreach ($i in 1..12) { python -m pytest -q tests/test_folders.py 2>&1 | Select-Object -Last 1 }
+      - name: Folders many times, old test
+        run: foreach ($i in 1..12) { python -m pytest -q tests/old_folders.py 2>&1 | Select-Object -Last 1 }
       - run: python -m pytest -q tests
   window:
     runs-on: windows-latest

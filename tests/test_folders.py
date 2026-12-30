@@ -1,4 +1,5 @@
 """Folders: each has its own receipts, overview, reports and Excel file."""
+import base64
 import io
 import sqlite3
 
@@ -7,6 +8,7 @@ from conftest import SAMPLES
 from fake_ollama import CAFE, RECEIPT
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
+from PIL import Image
 
 from hesb_lens.db import Store
 from hesb_lens.web.app import create_app
@@ -24,13 +26,23 @@ def add(client, name, folder=0):
     return client.post("/upload", files={"files": (name, (SAMPLES / name).read_bytes())}, data={"folder": folder}).json()
 
 
+def by_picture(body):
+    """The answer for the picture that was sent, as a real AI gives it, also when a slow computer asks twice."""
+    pictures = [p for m in body.get("messages", []) for p in m.get("images", [])]
+    if not pictures:
+        return RECEIPT
+    picture = Image.open(io.BytesIO(base64.b64decode(pictures[0])))
+    shape = lambda im: im.width / im.height
+    return min((RECEIPT, "receipt.png"), (CAFE, "cafe-photo.jpg"), key=lambda x: abs(shape(Image.open(SAMPLES / x[1])) - shape(picture)))[0]
+
+
 @pytest.fixture
 def two(client, ollama):
     """receipt.png in "Meals" and cafe-photo.jpg in "Bills", both read."""
     assert str(client.post("/folders", data={"name": "  Staff   meals "}).url).endswith("/upload")
     client.post("/folders", data={"name": "Bills"})
     client.bills, client.meals = (f["id"] for f in client.store.folders())
-    ollama.replies = [RECEIPT, CAFE]
+    ollama.replies = [by_picture]
     add(client, "receipt.png", client.meals), add(client, "cafe-photo.jpg", client.bills)
     while client.worker.step():
         pass
