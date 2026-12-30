@@ -26,7 +26,7 @@ jobs:
       - run: |
           python -m venv .venv
           .venv\Scripts\python -m pip install -q -r requirements.txt
-          pip install -q playwright pillow httpx
+          pip install -q playwright pillow httpx websockets
       - run: python installer\try_window.py pictures cmd /c START.cmd
       - if: always()
         run: Get-Content data\hesb-lens*.log

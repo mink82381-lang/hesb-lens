@@ -34,7 +34,7 @@ jobs:
       - name: Its window, as a person uses it
         env: {PRINT_PICTURES: 1}
         run: |
-          pip install -q playwright pillow httpx
+          pip install -q playwright pillow httpx websockets
           $h = "$env:USERPROFILE\HESB-Lens"
           $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\HESB Lens.lnk")
           if ($link.TargetPath -ne "$h\runtime\HESB Lens.exe") { throw "The desktop icon opens $($link.TargetPath)" }

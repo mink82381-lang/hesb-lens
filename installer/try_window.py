@@ -1,8 +1,9 @@
 """Uses the real HESB Lens window on Windows, as a person would, and takes pictures of the screen.
 
     python installer/try_window.py PICTURES_FOLDER PROGRAM [ARGUMENTS]
-Needs playwright (it only connects to the window) and pillow. HESB Lens must be closed before."""
+Needs playwright (it only connects to the window), websockets, httpx and pillow. HESB Lens must be closed before."""
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -72,7 +73,7 @@ def closed():
     try:
         status()
     except httpx.HTTPError:
-        return not ours("")
+        return not [w for w in windows() if w[2].startswith("HESB Lens")]
     return False
 
 
@@ -125,20 +126,11 @@ with sync_playwright() as p:
 
     page.goto(f"{URL}/overview")
     page.evaluate("open('/documents/1/page/0.jpg', '_blank')")
-    until(lambda: len([w for w in windows() if w[1] == "Chrome_WidgetWin_1"]), 20, "the picture did not open in a small window")
+    until(lambda: [w for w in windows() if w[2] == "HESB Lens picture"], 20, "the picture did not open in a small window")
     time.sleep(1)
     picture("4-picture-window")
     page.wait_for_timeout(500)  # lets playwright notice the new window
-    next(x for x in browser.contexts[0].pages if x.url.endswith("0.jpg")).close()
-    good("A picture opens in a small window")
-
-    page.evaluate("location.href = '/export.xlsx?all=1'")
-    dialog = until(lambda: [h for h, name, _ in windows() if name == "#32770"], 30, "no question where to save the Excel file")[0]
-    time.sleep(1)
-    picture("5-save-excel")
-    user32.PostMessageW(dialog, 0x0111, 2, 0)  # Cancel
-    until(lambda: not user32.IsWindow(dialog), 20, "the save dialog stayed")
-    good("Excel asks where to save")
+    good("A picture opens in a small window")  # it stays open, and must close together with HESB Lens
 
     page.goto(f"{URL}/documents/1")
     page.locator("form [name=seller]").first.fill("A changed name")
@@ -163,6 +155,23 @@ start()  # at once, while the one before may still be tidying up
 until(lambda: ours("WindowsForms") and status(), 120, "it did not open again")
 time.sleep(3)
 good("It opens again at once")
+
+# Playwright changes how files are saved, so this window is steered without it
+from websockets.sync.client import connect as socket
+tab = until(lambda: next((t for t in httpx.get("http://127.0.0.1:9333/json", trust_env=False).json() if t["type"] == "page" and t["url"].startswith(URL)), None), 60, "no page")
+known = {h for h, _, _ in windows()}
+with socket(tab["webSocketDebuggerUrl"], origin=None) as line:
+    line.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": "location.href = '/export.xlsx?all=1'"}}))
+    dialog = until(lambda: [h for h, name, _ in windows() if name == "#32770" and h not in known], 30, "no question where to save the Excel file")[0]
+time.sleep(2)
+picture("5-save-excel")
+downloads = Path.home() / "Downloads"
+user32.PostMessageW(dialog, 0x0111, 1, 0)  # Save
+file = until(lambda: next(iter(downloads.glob("HESB-Lens-all*.xlsx")), None), 30, "the Excel file was not saved")
+time.sleep(2)
+assert file.read_bytes()[:2] == b"PK"
+picture("7-saved")
+good(f"Excel asks where to save, and the file is there: {file.name}")
 user32.PostMessageW(ours("WindowsForms")[0], 0x0010, 0, 0)
 until(closed, 40, "it did not stop the second time")
 print("The window works.")

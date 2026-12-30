@@ -7,6 +7,7 @@ import logging
 import os
 import sys
 import threading
+import threading
 import webbrowser
 from pathlib import Path
 
@@ -51,9 +52,11 @@ class AppWindow:
 
         def new_window(browser, sender, args):
             """A picture that opens beside the page gets a small window. Other websites belong in the browser."""
+            args.Handled = True
             address = str(args.Uri)
-            if not same_site(address, home):
-                args.Handled = True
+            if same_site(address, home):
+                threading.Thread(target=self._beside, args=(address,), daemon=True).start()
+            else:
                 webbrowser.open(address)
 
         edgechromium.EdgeChrome.on_new_window_request = new_window
@@ -67,16 +70,26 @@ class AppWindow:
         mark = (ICON.parent / "mark.svg").read_text(encoding="utf-8")
         self.window = webview.create_window(NAME, html=WAITING.replace("MARK", mark), width=1360, height=860, min_size=(760, 560),
                                             maximized=True, background_color="#F7F7FC", text_select=True, zoomable=True)
-        self.window.events.before_show += self._prepare
+        self.window.events.before_show += lambda: self._prepare(self.window)
         self.window.events.closing += self._may_close
+        self.window.events.closed += self._close_others
 
-    def _prepare(self):
+    def _beside(self, address: str):
+        other = self.webview.create_window(f"{NAME} picture", address, width=760, height=900, min_size=(320, 320), text_select=True, zoomable=True)
+        other.events.before_show += lambda: self._prepare(other)
+
+    def _close_others(self):
+        for other in list(self.webview.windows):
+            other.destroy()
+
+    @staticmethod
+    def _prepare(window):
         def ready(sender, args):
             if args.IsSuccess:
-                settings = self.window.native.webview.CoreWebView2.Settings
+                settings = window.native.webview.CoreWebView2.Settings
                 settings.AreBrowserAcceleratorKeysEnabled = True  # Ctrl+P, Ctrl+F, F5
                 settings.AreDefaultContextMenusEnabled = True     # copy and paste with the right mouse button
-        self.window.native.webview.CoreWebView2InitializationCompleted += ready
+        window.native.webview.CoreWebView2InitializationCompleted += ready
 
     def _may_close(self):
         """Runs before the window closes. False keeps it open."""
