@@ -195,7 +195,58 @@ def test_start_notices_an_older_version_that_is_still_open(client, monkeypatch):
     from hesb_lens import __version__
     assert client.get("/status").json()["version"] == __version__
     monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, json={"counts": {}}))
-    assert start.running_version("http://127.0.0.1:1") == ""
+    assert start.running("http://127.0.0.1:1") == {"version": "", "folder": ""}
+    assert "older" in start.other_problem({"version": "", "folder": ""}) and "Another program" in start.other_problem({})
+
+
+def test_start_tells_two_copies_apart(client):
+    """Two copies have different bills, so one must not open the other."""
+    from hesb_lens import __main__ as start
+    here = client.get("/status").json()
+    assert start.other_problem(here) == ""
+    assert "older" in start.other_problem(here | {"version": "7.27.1"})
+    text = start.other_problem(here | {"folder": "D:\\Other"})
+    assert "Another copy" in text and "D:\\Other" in text and here["folder"] in text
+
+
+def test_a_second_click_brings_the_window_to_the_front(client):
+    seen = []
+    assert client.post("/window").json() == {"shown": False, "closing": False}  # open in the browser: there is no window
+    client.app.state.show = lambda: seen.append(1)
+    assert client.post("/window").json() == {"shown": True, "closing": False} and seen == [1]
+    assert client.post("/window", headers={"Origin": "http://example.com"}).status_code == 403 and seen == [1]
+    client.app.state.closing = True  # the window is gone, HESB Lens is still tidying up
+    assert client.post("/window").json() == {"shown": False, "closing": True} and seen == [1]
+
+
+def test_the_server_beside_the_window_starts_and_stops(settings):
+    import httpx
+    import socket
+    from hesb_lens.__main__ import Server, running, taken
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        settings.port = s.getsockname()[1]
+    server = Server(settings)
+    server.start()
+    assert server.ready() and running(f"http://127.0.0.1:{settings.port}")["folder"]
+    assert httpx.get(f"http://127.0.0.1:{settings.port}/", trust_env=False).status_code == 200
+    server.stop()
+    assert not server.is_alive() and not taken(settings.port) and not server.problem
+
+
+def test_a_start_that_fails_says_why(settings):
+    from hesb_lens.__main__ import Server
+    settings.data_dir.parent.mkdir(exist_ok=True)
+    settings.data_dir.write_text("a file where the folder should be")
+    server = Server(settings)
+    server.start()
+    assert not server.ready() and server.problem
+
+
+def test_only_pages_of_hesb_lens_open_in_its_window():
+    from hesb_lens.window import same_site
+    home = "http://127.0.0.1:8765"
+    assert same_site(home + "/documents/1/page/0.jpg", home) and not same_site("http://127.0.0.1:87650/", home) and not same_site("https://example.com/", home)
 
 
 def test_a_file_uploaded_twice_leads_to_its_document(client, ollama):

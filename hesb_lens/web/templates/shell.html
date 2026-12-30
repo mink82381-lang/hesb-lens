@@ -84,5 +84,5 @@
 <p class="quiet" id="phone-others" hidden></p></div></div><p class="note bad" id="phone-problem" hidden></p></section>
 {% endmacro %}
 {% macro saving_note(b) %}
-<p class="note noprint{{ "" if b.restore else " bad" }}" id="saving" role="status" {{ "hidden" if b.level != "bad" and not b.restore }}>{% if b.restore %}A backup is ready to come back. Close the HESB Lens window and open START.cmd again to finish.{% else %}<b>No backup was made.</b> <span>{{ b.problem }}</span>{% endif %} <a href="/backup">Open Backup</a></p>
+<p class="note noprint{{ "" if b.restore else " bad" }}" id="saving" role="status" {{ "hidden" if b.level != "bad" and not b.restore }}>{% if b.restore %}A backup is ready to come back. Close HESB Lens and open it again to finish.{% else %}<b>No backup was made.</b> <span>{{ b.problem }}</span>{% endif %} <a href="/backup">Open Backup</a></p>
 {% endmacro %}

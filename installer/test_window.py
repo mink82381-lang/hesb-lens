@@ -1,0 +1,155 @@
+"""Uses the real HESB Lens window on Windows, as a person would, and takes pictures of the screen.
+
+    python installer/test_window.py PICTURES_FOLDER PROGRAM [ARGUMENTS]
+Needs playwright (it only connects to the window) and pillow. HESB Lens must be closed before."""
+import ctypes
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+import httpx
+from PIL import ImageGrab
+from playwright.sync_api import sync_playwright
+
+pictures, command = Path(sys.argv[1]), sys.argv[2:]
+pictures.mkdir(parents=True, exist_ok=True)
+URL, user32 = "http://127.0.0.1:8765", ctypes.windll.user32
+user32.SetProcessDPIAware()
+env = {**os.environ, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--remote-debugging-port=9333"}
+
+
+def windows() -> list[tuple[int, str, str]]:
+    """Every visible window with a title: its handle, class and title."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def one(handle, _):
+        title, name = ctypes.create_unicode_buffer(300), ctypes.create_unicode_buffer(300)
+        user32.GetWindowTextW(handle, title, 300), user32.GetClassNameW(handle, name, 300)
+        if user32.IsWindowVisible(handle) and title.value:
+            found.append((handle, name.value, title.value))
+        return True
+    user32.EnumWindows(one, 0)
+    return found
+
+
+def ours(kind: str) -> list[int]:
+    return [h for h, name, title in windows() if title == "HESB Lens" and name.startswith(kind)]
+
+
+def until(what, seconds: float, name: str):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            if value := what():
+                return value
+        except httpx.HTTPError:
+            pass
+        time.sleep(0.2)
+    picture("problem")
+    raise SystemExit(f"PROBLEM: {name}\nWindows: {windows()}")
+
+
+def picture(name: str):
+    ImageGrab.grab().save(pictures / f"{name}.png")
+
+
+def status():
+    return httpx.get(f"{URL}/status", timeout=5, trust_env=False).json()
+
+
+def closed():
+    try:
+        status()
+    except httpx.HTTPError:
+        return not ours("")
+    return False
+
+
+def start():
+    return subprocess.Popen(command, env=env)
+
+
+def good(text: str):
+    print("[OK]", text, flush=True)
+
+
+before = {title for _, _, title in windows()}
+began = time.monotonic()
+start()
+form = until(lambda: ours("WindowsForms"), 60, "the window did not open")[0]
+good(f"The window is there after {time.monotonic() - began:.1f} s")
+picture("1-opening")
+until(status, 120, "the pages did not start")
+with sync_playwright() as p:
+    browser = until(lambda: p.chromium.connect_over_cdp("http://127.0.0.1:9333"), 30, "no connection to the window")
+    page = until(lambda: next((x for x in browser.contexts[0].pages if x.url.startswith(URL)), None), 60, "the front page did not open")
+    page.wait_for_load_state("networkidle")
+    good(f"The front page is there after {time.monotonic() - began:.1f} s: {page.title()}")
+    time.sleep(2)
+    picture("2-front-page")
+    new = [t for _, name, t in windows() if t not in before and name in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "Chrome_WidgetWin_1")]
+    assert not new, f"a black window or a browser window opened too: {new}"
+    good("No black window and no browser window")
+
+    user32.ShowWindow(form, 6)  # minimised
+    start()
+    until(lambda: not user32.IsIconic(form), 60, "a second click did not bring the window back")
+    time.sleep(3)
+    assert len(ours("WindowsForms")) == 1 and "not found" not in page.title()
+    good("A second click brings the same window back")
+
+    page.goto(f"{URL}/upload")
+    page.set_input_files("#files", str(Path(__file__).resolve().parent.parent / "samples" / "receipt.png"))
+    until(lambda: (lambda c: c["review"] + c["ready"] + c["approved"])(status()["counts"]), 600, "the sample was not read")
+    page.goto(f"{URL}/documents/1")
+    page.wait_for_load_state("networkidle")
+    time.sleep(1)
+    picture("3-document")
+    good("A receipt was added and read in the window")
+
+    page.goto(f"{URL}/overview")
+    page.evaluate("open('/documents/1/page/0.jpg', '_blank')")
+    until(lambda: len([w for w in windows() if w[1] == "Chrome_WidgetWin_1"]), 20, "the picture did not open in a small window")
+    time.sleep(1)
+    picture("4-picture-window")
+    next(x for x in browser.contexts[0].pages if x.url.endswith("0.jpg")).close()
+    good("A picture opens in a small window")
+
+    page.evaluate("location.href = '/export.xlsx?all=1'")
+    dialog = until(lambda: [h for h, name, _ in windows() if name == "#32770"], 30, "no question where to save the Excel file")[0]
+    time.sleep(1)
+    picture("5-save-excel")
+    user32.PostMessageW(dialog, 0x0111, 2, 0)  # Cancel
+    until(lambda: not user32.IsWindow(dialog), 20, "the save dialog stayed")
+    good("Excel asks where to save")
+
+    page.goto(f"{URL}/documents/1")
+    page.locator("form [name=seller]").first.fill("A changed name")
+    assert page.title().startswith("• ")
+    user32.PostMessageW(form, 0x0010, 0, 0)  # the X of the window
+    dialog = until(lambda: ours("#32770"), 20, "it closed without asking about the changes")[0]
+    time.sleep(1)
+    picture("6-not-saved")
+    user32.PostMessageW(dialog, 0x0111, 2, 0)  # Cancel
+    time.sleep(2)
+    assert ours("WindowsForms") and status()
+    good("It asks before it closes a page with changes, and Cancel keeps it open")
+    page.goto(f"{URL}/overview")  # leaving the page asks as well; playwright says yes
+    page.wait_for_load_state("networkidle")
+    browser.close()
+
+began = time.monotonic()
+user32.PostMessageW(form, 0x0010, 0, 0)
+until(closed, 40, "it did not stop")
+good(f"Closing the window stops HESB Lens ({time.monotonic() - began:.1f} s)")
+start()  # at once, while the one before may still be tidying up
+until(lambda: ours("WindowsForms") and status(), 120, "it did not open again")
+time.sleep(3)
+good("It opens again at once")
+user32.PostMessageW(ours("WindowsForms")[0], 0x0010, 0, 0)
+until(closed, 40, "it did not stop the second time")
+print("The window works.")
